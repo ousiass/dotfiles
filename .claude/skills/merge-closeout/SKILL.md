@@ -30,7 +30,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
 /merge-closeout 83 --head 54e4a6d… --close "#80" --yes
 ```
 
-引数が読めない（`--close` の値が番号でない、`--head` が 40 桁でない、未知の引数）ときは、何もせず止まって聞き返す。
+引数が読めない（`--close` の値が番号でない、`--head` が 40 桁でない、未知の引数）ときは、何もせず、理由を添えて失敗として返す（マージ前に止める。ほかのボットや `--yes` の無人経路では答える人がいないので、聞き返さない）。
 
 ## 前提条件
 
@@ -50,7 +50,16 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
    - CI が全部成功（failure・pending があればマージしない）
    - `--head` があれば、`headRefOid` と完全一致する。違えばマージせず、両方の SHA を報告して止まる（確認の手順は `omp-done-check`）
    - `--close` のうち、すでに closed のものは `gh issue view <N> --json state --jq .state` で調べ、手順 4 で飛ばす
-2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」）、終了する omp のペイン（手順 5）を添える。承認が出るまでマージしない
+   - **自動 close の検出**（close 対象の選定ではなく、検出だけ）: PR 本文の `Closes #N` などの紐付けを読み取り専用で見る。`baseRefName` がデフォルトブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）と同じとき、紐付いた Issue のうち OPEN で `--close` に無いものがあれば、マージすると GitHub が自動で閉じてしまう。マージせず、その番号を報告して止める（`--close` に足すか、PR 本文の紐付けを外してから呼び直してもらう）
+
+     ```bash
+     gh pr view <PR> --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'
+     # この項目を持たない gh（2.46.0 など）では GraphQL で同じ値を取る
+     gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> \
+       -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){closingIssuesReferences(first:50){nodes{number}}}}}' \
+       --jq '[.data.repository.pullRequest.closingIssuesReferences.nodes[].number]'
+     ```
+2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」）、終了する omp のペイン（手順 6）を添える。承認が出るまでマージしない
 3. **通常のマージコミットでマージする**
 
    ```bash
@@ -77,7 +86,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
    ```
 
    - close した Issue（`--close`）: `CLOSED` になっているか
-   - close しなかった Issue: PR が `Closes #N` などで紐付けているもの（`gh pr view <PR> --json closingIssuesReferences --jq '[.closingIssuesReferences[].number]'`。読むだけで、close の対象には使わない）のうち `--close` に無いものの state を読む。`CLOSED` なら、マージの自動 close（ベースがデフォルトブランチのとき、GitHub が `Closes` で閉じる）によるもので、このスキルが閉じたものではない、と書く。`gh pr view` が `closingIssuesReferences` を持たない版（gh 2.46.0 など）では、この確認は `gh api graphql` で同じ値を取る
+   - close しなかった Issue: 手順 1 の検出で見えた、紐付き Issue のうち `--close` に無いもの。`OPEN` のままのはず（ベースがデフォルトブランチでないため自動 close されない）。`CLOSED` になっていれば、このスキルが閉じたものではなく、検出の漏れとして報告する
 6. **omp を終了する**: omp が動いていたペイン（fish のペイン）へ、貼り付けで送る。**途中経過は報告せず、最終結果だけ伝える**
 
    1. 作業が終わっているか、15 秒間隔で 2 回確認する
@@ -107,7 +116,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
 PR #<番号> をマージしました。
 - マージ方式: マージコミット（head: <SHA>）
 - close した Issue: #<N>(CLOSED, completed), #<M>(CLOSED, completed) ／ すでに closed だったもの: #<K> ／ 無し（--close なし）
-- close しなかった Issue: #<L>(OPEN) ／ #<J>(CLOSED。マージの自動 close) ／ 無し
+- close しなかった Issue: #<L>(OPEN) ／ 無し
 - omp 終了: <ペイン> を /exit → cd ~ → clear 済み
 ```
 

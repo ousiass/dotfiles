@@ -7,7 +7,7 @@ description: OK が出た 1 本の PR を、渡された期待 head と範囲だ
 
 OK が出たあとの PR を、期待 head・Issue 一覧・理由・base を渡されたとおりにマージする。どれか 1 つでも合わなければマージせず止めて報告する。無人で回る。
 
-`merge-chain`（複数 PR を順に、衝突の解消と main の CI まで）と `merge-closeout`（確認カードと omp の終了処理まで、Issue は本文から推定）は変えない。これは **1 本の PR を、渡された値だけで** マージする用。
+`merge-chain`（複数 PR を順に、衝突の解消と main の CI まで）と `merge-closeout`（確認カードと omp の終了処理まで、close する Issue は `--close` で渡す）は変えない。これは **1 本の PR を、渡された値だけで** マージする用。
 
 ## 引数
 
