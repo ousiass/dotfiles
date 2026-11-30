@@ -17,6 +17,8 @@ from the second call on they become an **empty string and an undefined function*
 
 ### P-0-0. Generate the prelude (once, at the very start of P-0)
 
+**If there is no cwd (not given, nonexistent, not under git), before P-0-0** `cd` into the local clone of the repository named in the request (`/mnt/nvme/<org>/<repo>`) (`SWEEP_DIR` is derived via `git rev-parse`; it only hosts `.sweep`, never commit there). If the clone cannot be identified from the request, do not `ask`: return a failure with the reason and stop.
+
 ```bash
 SWEEP_DIR="${CLAUDE_PROJECT_DIR:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}/.sweep"
 mkdir -p "$SWEEP_DIR"
@@ -108,7 +110,7 @@ The working tree where the main thread commits and pushes is created separately 
 
 | cwd | What to do |
 |---|---|
-| Missing (not given, nonexistent, not under git) | `cd` into the local clone of the repository named in the request (`/mnt/nvme/<org>/<repo>`) and proceed from P-0-0 (it only hosts `.sweep`; never commit there). If the clone cannot be identified from the request, ask with `ask`. Then create a worktree as below |
+| Missing (not given, nonexistent, not under git) | Already `cd`-ed into the clone before P-0-0 (above). Treat the same as the repository-root row |
 | Repository root (`git rev-parse --git-dir` equals `--git-common-dir`) | Create a worktree as below |
 | Already a linked worktree (the two differ) | Do not create one. Work there |
 
@@ -124,6 +126,8 @@ source "$SWEEP_DIR/prelude.sh"   # main_worktree now points at the new worktree
 - `--no-track`: if the new branch had the base as its upstream, a bare `git push` would head for the base branch
 - Always push with an explicit destination: `git push -u origin HEAD:refs/heads/<work_branch>` (every later sweep push does the same; see `single-branch-mode.md`)
 - If creation fails, do not work in the owner's checkout instead. Stop and report
+- Add no `ask`. The omission condition of P-0-2 (`--single-pr` / `--multi-pr` and `--base` both given) is unchanged by this step
+- Finish this step **before** P-0-5. The prelude is sourced again after the `cd`, so `$main_worktree` points at the **new worktree**, and the P-0-5 cleanliness check and `assert_not_base` look there (a dirty owner checkout does not fail them; the owner's checkout is never touched)
 
 ### P-0-4. Continuation per mode
 

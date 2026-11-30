@@ -86,7 +86,19 @@ user-invocable: true
    - With Issue: Include Issue number in title, then link via `gh pr edit <PR#> --add-issue <Issue URL>` after creation (do not use Closes keyword)
    - PR body: Bug symptoms, cause, fix summary + manual checklist (see `templates/pr-checklist.md`)
 3. Report fix summary and **worktree path** to user
-4. **Write the pre-return check at the very end of the report**: after opening the PR and before finishing, write the PR URL, head, commit count, signatures, PR body, CI and mergeStateStatus in the "pre-return check" form of the `pr-report` skill (omp; `omp/skills/pr-report/SKILL.md`). If the request says "PR body is only `Refs #N`", check the body with `refs-only=N` and, if it differs, fix it with `gh pr edit --body` before writing
+4. **Write the pre-return check at the very end of the report**: after opening the PR and before finishing, write the form below (take the values from `gh pr view` / `gh api compare` / `git log`, not from memory; wait for pending CI first). If the request says "PR body is only `Refs #N`", check the body and, if it differs, fix it with `gh pr edit --body` before writing
+
+```
+## Pre-return check
+- PR: <URL>
+- head: <40 hex digits> (matches / differs from the pushed HEAD)
+- Commits: <N> (total_commits of `gh api repos/<repo>/compare/<base>...<head>`)
+- Signed-off-by: yes / no (<n>/<N>; git log)
+- GitHub Verified: yes / no (<n>/<N>; compare's commit.verification, reason: <...>)  <- separate from Signed-off-by
+- PR body: <full text, or "Refs #N" only> (if the request says Refs only: confirmed / fixed with `gh pr edit --body`)
+- CI: <check>: <success|failure|skipped (reason)>, ...  (wait for pending first)
+- mergeStateStatus: <CLEAN etc.>
+```
 
 Report example:
 ```
@@ -95,7 +107,7 @@ Report example:
 - Worktree: <path> (run `git worktree remove <path>` after verification)
 
 ## Pre-return check
-(format of the `pr-report` skill)
+(the form above)
 ```
 
 ## Rules

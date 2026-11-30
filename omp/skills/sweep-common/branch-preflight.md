@@ -18,6 +18,8 @@ Bash ツールは**呼び出しごとに新しいシェル**で、env var も関
 
 ### P-0-0. prelude を生成する（P-0 の最初に 1 回だけ）
 
+**cwd が無い（未指定・存在しない・git 管理外）ときは、P-0-0 の前に**依頼に書かれたリポジトリのローカル clone（`/mnt/nvme/<org>/<repo>`）へ `cd` する（`SWEEP_DIR` が `git rev-parse` で決まるため。`.sweep` を置くだけで、そこでは commit しない）。clone を依頼から特定できなければ `ask` せず、failure（理由つき）で返して止まる。
+
 ```bash
 SWEEP_DIR="${CLAUDE_PROJECT_DIR:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}/.sweep"
 mkdir -p "$SWEEP_DIR"
@@ -107,7 +109,7 @@ state.json が既にあれば `jq` で更新する。**この時点でまだ sta
 
 | cwd | すること |
 |---|---|
-| 無い（未指定・存在しない・git 管理外） | 依頼に書かれたリポジトリのローカル clone（`/mnt/nvme/<org>/<repo>`）へ `cd` して P-0-0 から進めていてよい（`.sweep` を置くだけで、そこでは commit しない）。clone を依頼から特定できなければ `ask` で聞く。そのうえで下の手順で worktree を作る |
+| 無い（未指定・存在しない・git 管理外） | P-0-0 の前に clone へ `cd` 済み（上記）。リポジトリのルートの行と同じに扱う |
 | リポジトリのルート（`git rev-parse --git-dir` と `--git-common-dir` が同じ） | 下の手順で worktree を作る |
 | すでに linked worktree（両者が違う） | 作らない。そこで作業する |
 
@@ -123,6 +125,8 @@ source "$SWEEP_DIR/prelude.sh"   # main_worktree が新しい worktree を指す
 - `--no-track`: 新ブランチがベースを上流に持つと、素の `git push` がベースブランチへ向かう
 - push は必ず `git push -u origin HEAD:refs/heads/<work_branch>` と宛先を明示する（以降の sweep の push も同じ。`single-branch-mode.md`）
 - 作成に失敗したら、オーナーの checkout で代わりに作業しない。止めて報告する
+- `ask` を足さない。P-0-2 の省略条件（`--single-pr` / `--multi-pr` と `--base` が揃っている）はこの手順で変わらない
+- この手順は P-0-5 の**前**に済ませる。`cd` 後に prelude を source し直すので、`$main_worktree` は**新しい worktree**を指し、P-0-5 の清潔確認と `assert_not_base` もそこを見る（オーナーの checkout が dirty でも落ちない。オーナーの checkout には触らない）
 
 ### P-0-4. モードごとの続き
 

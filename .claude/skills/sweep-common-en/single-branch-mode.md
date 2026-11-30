@@ -216,7 +216,18 @@ Use the CI fix agent prompt of normal mode as is (just swap the branch to `$int_
   - Integrated: <N> / Not integrated: <M>
   ```
 - In a "Not integrated" section, list the `merge_conflict` / `agent_failed` work units with reasons
-- **At the very end of the report**, write the result of checking the final PR in the "pre-return check" form of the `pr-report` skill (omp; `omp/skills/pr-report/SKILL.md`) (PR URL, head, commit count, signatures, PR body, CI, mergeStateStatus). If the request fixes the body (e.g. "PR body is only `Refs #N`"), the request takes precedence over the body composition of S-2-1: check the body with `refs-only=N` and fix it
+- **At the very end of the report**, write the result of checking the final PR in the form below (take the values from `gh pr view` / `gh api compare` / `git log`, not from memory). If the request fixes the body (e.g. "PR body is only `Refs #N`"), the request takes precedence over the body composition of S-2-1: check the body and, if it differs, fix it with `gh pr edit --body` before writing
+  ```
+  ## Pre-return check
+  - PR: <URL>
+  - head: <40 hex digits> (matches / differs from the pushed HEAD)
+  - Commits: <N> (total_commits of `gh api repos/<repo>/compare/<base>...<head>`)
+  - Signed-off-by: yes / no (<n>/<N>; git log)
+  - GitHub Verified: yes / no (<n>/<N>; compare's commit.verification, reason: <...>)  <- separate from Signed-off-by
+  - PR body: <full text, or "Refs #N" only> (if the request says Refs only: confirmed / fixed with `gh pr edit --body`)
+  - CI: <check>: <success|failure|skipped (reason)>, ...  (wait for pending first)
+  - mergeStateStatus: <CLEAN etc.>
+  ```
 - Set `phase=terminal` **after the CI result is settled** (confirmed green / CI fix reached its limit). Do not terminalize merely because the PR was opened
 
 ## Relationship with spinoff following
