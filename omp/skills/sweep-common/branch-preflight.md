@@ -101,10 +101,33 @@ state.json が既にあれば `jq` で更新する。**この時点でまだ sta
 
 `mode` は以降のフェーズ分岐の唯一の根拠。引数の有無を後から読み直さない。
 
+### P-0-3a. 作業 worktree の用意（cwd が無い・リポジトリのルートのとき）
+
+メインスレッドが commit・push する作業ツリーは、オーナーの checkout とは別に作る。P-0-3 でベースが確定した直後に、cwd を次の表で判定する。
+
+| cwd | すること |
+|---|---|
+| 無い（未指定・存在しない・git 管理外） | 依頼に書かれたリポジトリのローカル clone（`/mnt/nvme/<org>/<repo>`）へ `cd` して P-0-0 から進めていてよい（`.sweep` を置くだけで、そこでは commit しない）。clone を依頼から特定できなければ `ask` で聞く。そのうえで下の手順で worktree を作る |
+| リポジトリのルート（`git rev-parse --git-dir` と `--git-common-dir` が同じ） | 下の手順で worktree を作る |
+| すでに linked worktree（両者が違う） | 作らない。そこで作業する |
+
+```bash
+git fetch origin
+git worktree add --no-track -b "$work_branch" "/mnt/nvme/<org>/.wt/<名前>" "origin/$base_branch"
+cd "/mnt/nvme/<org>/.wt/<名前>"
+source "$SWEEP_DIR/prelude.sh"   # main_worktree が新しい worktree を指す
+```
+
+- `work_branch`: `single-pr` は統合ブランチ `$int_branch`（S-0-2 と同じ名前の決め方）。`multi-pr` は `sweep/<skill_name>-<YYYYmmdd-HHMMSS>`（メインスレッドが commit しなければ push しない）
+- `<name>`: `<repo>-<work_branch の / を - にした名前>`。`<org>` は clone の owner
+- `--no-track`: 新ブランチがベースを上流に持つと、素の `git push` がベースブランチへ向かう
+- push は必ず `git push -u origin HEAD:refs/heads/<work_branch>` と宛先を明示する（以降の sweep の push も同じ。`single-branch-mode.md`）
+- 作成に失敗したら、オーナーの checkout で代わりに作業しない。止めて報告する
+
 ### P-0-4. モードごとの続き
 
 - `single-pr` → `single-branch-mode.md` の **S-0-2** へ進む（S-0-1 のベース確定はここで済んでいる）
-- `multi-pr` → 通常モードのフェーズ1 へ。メイン作業ツリーは `$base_branch` に置いたままにする
+- `multi-pr` → 通常モードのフェーズ1 へ。メイン作業ツリーは `$base_branch` に置いたままにする（P-0-3a で worktree を作ったときは、その作業ブランチに居る。ベースへは checkout しない）
 
 ### P-0-5. メイン作業ツリーの清潔確認
 
@@ -163,6 +186,8 @@ fi
 - **P-0 を飛ばしてフェーズ1 に入る**（ベースが未確定のまま worktree の分岐元が決まってしまう）
 - **ベースブランチを聞かずに現在の HEAD / `develop` / `main` を採用する**
 - **worktree 作成に失敗したときメインリポジトリで代替作業する**（これが直コミットの主因）
+- **cwd がリポジトリのルート・無しのまま、オーナーの checkout で commit・push する**（P-0-3a で worktree を作る）
+- **`git push` の宛先を省く**（`git push -u origin HEAD:refs/heads/<branch>` と明示する。素の `git push` は上流の設定次第でベースブランチへ向かう）
 - **ガードに引っかかった状態を `git reset` / `git checkout -f` / `git stash` で自動的に「直して」続行する**（事前ガードのみの方針。人に返す）
 - **`mode` を state.json に書かずに引数から都度判断する**（フェーズごとに解釈がぶれる）
 - **シェル変数・関数が次の Bash 呼び出しまで残ると仮定する**（Bash ツールは毎回新しいシェル。`$base_branch` は空文字に、`assert_not_base` は未定義になってガードが無言で素通りする。毎回 prelude を source する）

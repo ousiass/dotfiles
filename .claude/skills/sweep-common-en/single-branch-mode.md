@@ -28,10 +28,11 @@ Run right after phase P-0 (confirm mode and base branch) of `branch-preflight.md
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-int_branch="${branch_opt:-sweep/${skill_name}-$(date +%Y%m%d-%H%M%S)}"   # held manually until persisted to state.json in S-0-3
-git checkout -B "$int_branch" "origin/$base_branch"
+int_branch="${branch_opt:-sweep/${skill_name}-$(date +%Y%m%d-%H%M%S)}"   # held manually until persisted to state.json in S-0-3. If P-0-3a created a worktree, use the name decided then as is
+[[ "$(git rev-parse --abbrev-ref HEAD)" == "$int_branch" ]] \
+  || git checkout --no-track -B "$int_branch" "origin/$base_branch"   # not needed if P-0-3a already created it
 assert_not_base "$main_worktree"   # pre-guard of branch-preflight.md
-git push -u origin "$int_branch"
+git push -u origin HEAD:refs/heads/"$int_branch"
 ```
 
 - **The main working tree stays on `$int_branch` from here on.** Never return to the base branch
@@ -76,7 +77,7 @@ git merge --no-ff --no-edit "$work_branch"
 
 | Result | Action |
 |---|---|
-| Success | `git push origin "$int_branch"` → worktree cleanup → `git branch -D "$work_branch"` and `git push origin --delete "$work_branch"` → `status:"integrated"` in metrics → do not close Issues, only delete the queue line (close is in S-3) |
+| Success | `git push origin HEAD:refs/heads/"$int_branch"` → worktree cleanup → `git branch -D "$work_branch"` and `git push origin --delete "$work_branch"` → `status:"integrated"` in metrics → do not close Issues, only delete the queue line (close is in S-3) |
 | Conflict | `git merge --abort` → launch the rebase agent below **only once** → re-merge |
 | Re-merge also conflicts | `git merge --abort` → give up that batch. Comment on the Issue, `status:"merge_conflict"` in metrics, **delete the queue line** (leaving it makes the Stop Hook block stopping forever). Continue processing the other batches |
 
@@ -97,13 +98,13 @@ Reply with one line of JSON only:
 
 ### CI
 
-**Do not wait for CI green at each integration.** CI runs only once, on the final PR. There is no need to observe the result of `git push origin "$int_branch"`.
+**Do not wait for CI green at each integration.** CI runs only once, on the final PR. There is no need to observe the result of `git push origin HEAD:refs/heads/"$int_branch"`.
 
 ## Phase S-1': Integration for document sweeps (spec-sweep / report-sweep)
 
 - **Do not create** a `feat/#<Issue number>` branch per item. Process all items in order on `$int_branch`
 - Read the inter-item "return to the base branch" step as **stay on the integration branch** (do not checkout)
-- After each item's commit, `git push origin "$int_branch"`
+- After each item's commit, `git push origin HEAD:refs/heads/"$int_branch"`
 - Leave Issues open (designed to be handed to `/impl-en #N` later). The final PR only links Issues and does not close them
 
 ## Phase S-2: Integration polish, final PR creation, CI check
@@ -128,7 +129,7 @@ Polish the diffs stacked on the integration branch <int_branch> together. Return
    - `--base-ref` is the **base branch** (not the integration branch). All diffs the sweep stacked become the target
    - `--skip-minor` required: the merge gate does not look at minor. Each minor fix widens the diff and grows new minors
    - `--max-iter 3`: the integrated diff is larger than one work unit, so the usual 2 will not converge
-3. If there are fix commits, push them: `git push -u origin sweep/refine-$ts`
+3. If there are fix commits, push them: `git push -u origin HEAD:refs/heads/sweep/refine-$ts`
 4. One-line JSON on success:
    {"work_branch": "sweep/refine-<ts>", "worktree": "<absolute path>", "refine_status": "<clean|iter_limit|no_progress>", "refine_iters": <K>, "critical_remaining": <N>, "major_remaining": <N>, "minor_remaining": <N>, "pushed": <true|false>}
    If even launching failed: {"failure": "<cause in 1 line>", "worktree": "<absolute path if created>"}
@@ -139,7 +140,7 @@ Reply rules:
 - If there were no fixes at all, return with `pushed: false`.
 ```
 
-**Merging it in**: if `pushed: true`, use the integration procedure of S-1 as is (`git merge --no-ff` → `git push origin "$int_branch"` → worktree cleanup →
+**Merging it in**: if `pushed: true`, use the integration procedure of S-1 as is (`git merge --no-ff` → `git push origin HEAD:refs/heads/"$int_branch"` → worktree cleanup →
 delete the work branch). The queue is empty and nothing else is in flight, so no conflict occurs.
 In the unlikely event of a conflict, as in S-1: rebase agent once → give up (if given up, treat as no polish).
 
@@ -159,7 +160,7 @@ so even with remaining findings, do not stop; proceed to S-2-1 and prioritize le
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-git push origin "$int_branch"
+git push origin HEAD:refs/heads/"$int_branch"
 gh pr create --base "$base_branch" --head "$int_branch" --title "<title>" --body-file <body>
 ```
 
@@ -215,6 +216,7 @@ Use the CI fix agent prompt of normal mode as is (just swap the branch to `$int_
   - Integrated: <N> / Not integrated: <M>
   ```
 - In a "Not integrated" section, list the `merge_conflict` / `agent_failed` work units with reasons
+- **At the very end of the report**, write the result of checking the final PR in the "pre-return check" form of the `pr-report` skill (omp; `omp/skills/pr-report/SKILL.md`) (PR URL, head, commit count, signatures, PR body, CI, mergeStateStatus). If the request fixes the body (e.g. "PR body is only `Refs #N`"), the request takes precedence over the body composition of S-2-1: check the body with `refs-only=N` and fix it
 - Set `phase=terminal` **after the CI result is settled** (confirmed green / CI fix reached its limit). Do not terminalize merely because the PR was opened
 
 ## Relationship with spinoff following

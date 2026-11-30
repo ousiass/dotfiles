@@ -254,7 +254,11 @@ Claude Code 版からの書き換え規則:
 | `pr-merge` | `/pr-merge <owner/repo> #<N> head=<sha> base=<branch> issues=#A:completed #B:not_planned` | head・base・OPEN・MERGEABLE・CI を確かめ、`gh pr merge --merge --match-head-commit` で 1 本だけマージし、一覧の Issue だけ close する。外れたら止める |
 | `ci-rerun-watch` | `/ci-rerun-watch <owner/repo> <run-id>\|#<PR> [avoid=<runner>] [cancel-on-avoid]` | 失敗したジョブだけ `gh run rerun --failed` で 1 回回し、完了まで見守る。ジョブごとの runner・OS・結果・最初の失敗ステップを報告する。コードは変えない |
 
-`pr-merge` は `merge-chain`（複数 PR・衝突の解消・main の CI）や `.claude/skills/merge-closeout`（確認カード・omp の終了処理）とは別で、後者 2 つは変えていない。
+`pr-merge` は `merge-chain`（複数 PR・衝突の解消・main の CI）や `.claude/skills/merge-closeout`（確認カード・omp の終了処理）とは別（`merge-chain` は変えていない）。`merge-closeout` はマージ後に base の CI と自動リリースを `gh run watch` で見届ける手順を足した。
+
+`pr-report` は、PR を出した側が返すレポートの最後に書く「返却前の確認」の書式も持つ（`bug-fix-wt` と single-pr の sweep が呼ぶ）。
+
+sweep 系と `bug-fix-wt` は、cwd が無い・リポジトリのルートのとき、作業の最初に `git fetch origin` → `git worktree add --no-track -b <branch> /mnt/nvme/<org>/.wt/<名前> origin/<base>` で worktree を作り、push は `git push -u origin HEAD:refs/heads/<branch>` と宛先を明示する（`sweep-common/branch-preflight.md` の P-0-3a）。
 
 ## plugins（`~/.omp/plugins/` 管理下。dotfiles には実体もロックファイルも置かない）
 

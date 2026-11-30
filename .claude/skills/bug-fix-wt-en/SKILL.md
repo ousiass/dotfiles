@@ -37,10 +37,11 @@ user-invocable: true
 3. Record the current branch as the base branch (PR merge target)
    - Run `git branch --show-current` and display to user: "Base branch: <branch-name>"
    - Retain this name until PR creation in Phase 4
+   - If there is no cwd (not given, nonexistent, not under git), there is no current branch. Use the base named in the request; if none, ask with `AskUserQuestion`. Never guess
 4. Determine the working branch name
    - Issue: `fix/#<issue-number>` (e.g., `fix/#42`)
    - Text / no arguments: `fix/<bug-summary>` (e.g., `fix/login-500-error`)
-5. **Create git worktree** (see `references/worktree-setup.md`)
+5. **Create git worktree** (see `references/worktree-setup.md`. If cwd is missing or is the repository root, at the very start of the work run `git fetch origin`, then `git worktree add --no-track -b <working-branch> /mnt/nvme/<org>/.wt/<name> origin/<base>` and work there)
 6. Create tasks with TaskCreate
 
 ## Phase 2: Root Cause Investigation
@@ -78,19 +79,23 @@ user-invocable: true
 
 ## Phase 4: Pull Request
 
-1. **Run `git push -u origin <working-branch>` inside the worktree directory**
+1. **Run `git push -u origin HEAD:refs/heads/<working-branch>` inside the worktree directory** (always give the destination explicitly; never a bare `git push`)
 2. Create PR with `gh pr create --base <base-branch>`
    - **Use the base branch recorded in Phase 1. Never fall back to `main` or `master`.**
    - If unclear, check fork point with `git log --oneline --graph HEAD...main`
    - With Issue: Include Issue number in title, then link via `gh pr edit <PR#> --add-issue <Issue URL>` after creation (do not use Closes keyword)
    - PR body: Bug symptoms, cause, fix summary + manual checklist (see `templates/pr-checklist.md`)
 3. Report fix summary and **worktree path** to user
+4. **Write the pre-return check at the very end of the report**: after opening the PR and before finishing, write the PR URL, head, commit count, signatures, PR body, CI and mergeStateStatus in the "pre-return check" form of the `pr-report` skill (omp; `omp/skills/pr-report/SKILL.md`). If the request says "PR body is only `Refs #N`", check the body with `refs-only=N` and, if it differs, fix it with `gh pr edit --body` before writing
 
 Report example:
 ```
 ## Done
 - PR: <URL>
 - Worktree: <path> (run `git worktree remove <path>` after verification)
+
+## Pre-return check
+(format of the `pr-report` skill)
 ```
 
 ## Rules

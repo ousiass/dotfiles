@@ -7,7 +7,7 @@ user-invocable: true
 
 # merge-closeout
 
-PR を、確認 → 通常のマージコミットでマージ → `--close` で指定された Issue の close → state の確認 → omp の終了処理、の順に片付ける。ほかのボットも使えるように、`omp-pane-report` §12 の流れを独立させたもの。
+PR を、確認 → 通常のマージコミットでマージ → `--close` で指定された Issue の close → state の確認 → base の CI と自動リリースの見届け → omp の終了処理、の順に片付ける。ほかのボットも使えるように、`omp-pane-report` §12 の流れを独立させたもの。
 
 ## 使い方
 
@@ -59,10 +59,14 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
        -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){closingIssuesReferences(first:50){nodes{number}}}}}' \
        --jq '[.data.repository.pullRequest.closingIssuesReferences.nodes[].number]'
      ```
-2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」）、終了する omp のペイン（手順 6）を添える。承認が出るまでマージしない
+2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」）、終了する omp のペイン（手順 7）を添える。承認が出るまでマージしない
 3. **通常のマージコミットでマージする**
 
+   マージの**前**に、いまの最新タグ・Release を控える（手順 6 で新しく出たかを比べる）。
+
    ```bash
+   gh release list -R <repo> -L 1 --json tagName,publishedAt   # 無ければ「Release なし」
+   git ls-remote --tags origin | sort -k2 -V | tail -n 3          # 参考（タグだけのリリース）
    # --head あり（<SHA> は --head の値）
    gh pr merge <PR> --merge --match-head-commit <SHA>
    # --head なし
@@ -87,7 +91,32 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
 
    - close した Issue（`--close`）: `CLOSED` になっているか
    - close しなかった Issue: 手順 1 の検出で見えた、紐付き Issue のうち `--close` に無いもの。`OPEN` のままのはず（ベースがデフォルトブランチでないため自動 close されない）。`CLOSED` になっていれば、このスキルが閉じたものではなく、検出の漏れとして報告する
-6. **omp を終了する**: omp が動いていたペイン（fish のペイン）へ、貼り付けで送る。**途中経過は報告せず、最終結果だけ伝える**
+6. **base の CI と自動リリースを見届ける**（マージした後、`gh run watch` で終わるまで待つ）: マージで base（`baseRefName`）に push が入り、そこで動く CI と自動リリースのワークフローの結果を確かめる。**途中経過は報告せず、最終結果に書く**
+
+   1. マージコミットの SHA を取り、それに対する push の run を探す。run は数秒〜数十秒遅れて現れるので、見つかるまで 15 秒おきに 8 回まで取り直す
+
+      ```bash
+      sha=$(gh pr view <PR> --json mergeCommit --jq .mergeCommit.oid)
+      gh run list -R <repo> --branch <base> --commit "$sha" --event push --json databaseId,workflowName,status,conclusion
+      ```
+   2. 見つかった run を 1 本ずつ `gh run watch` で終わるまで待つ。上限は 1 本 30 分（超えたら pending として報告）
+
+      ```bash
+      timeout 1800 gh run watch <run-id> -R <repo> --exit-status
+      gh run view <run-id> -R <repo> --json workflowName,conclusion --jq '"\(.workflowName) \(.conclusion)"'
+      ```
+   3. 自動リリースのワークフローがあるかを、base の `.github/workflows/` で確かめる（`gh api repos/<repo>/contents/.github/workflows?ref=<base> --jq '.[].name'` で一覧し、名前や中身に `release`（`gh release` / `tags:` / `release-please` / `semantic-release` など）を持つものを読む）
+      - あって、手順 6.1 の push の run に含まれない（`workflow_run` で CI の後に動く・タグの push で動く）ものがあれば、それも `gh run list -R <repo> --event workflow_run --commit "$sha"`（タグ起因なら `--branch <新しいタグ>`）で探して同じように待つ
+      - 無ければ「リリースのワークフローなし」と書き、手順 6.4 は飛ばす
+   4. 手順 3 で控えた最新タグ・Release と比べ、新しいタグ・Release が出たかを確かめる
+
+      ```bash
+      gh release list -R <repo> -L 3 --json tagName,publishedAt,isDraft
+      ```
+
+   - 失敗・cancelled の run があれば、run id と失敗したジョブを報告し（`gh run view <run-id> --log-failed` の原因を添える）、**omp の終了（手順 7）をせずに止まる**。再実行・修正は依頼が無ければしない
+   - **リリースを手動で出さない**: `gh release create`、`git tag` / タグの push、リリースの workflow の `gh workflow run` は実行しない。ワークフローが出さなかったときは「出なかった」と書く
+7. **omp を終了する**: omp が動いていたペイン（fish のペイン）へ、貼り付けで送る。**途中経過は報告せず、最終結果だけ伝える**
 
    1. 作業が終わっているか、15 秒間隔で 2 回確認する
 
@@ -97,7 +126,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
       tmux capture-pane -p -t <PANE> | tail -n 20
       ```
 
-      2 回とも出力が変わらず、`Working` が出ていなければ完了。動いていれば、手順 6.1 をやり直す
+      2 回とも出力が変わらず、`Working` が出ていなければ完了。動いていれば、手順 7.1 をやり直す
    2. `/exit` を **omp のペインへ**送る（貼り付けと Enter は `omp-instruction-card` の手順 4 と同じ）
 
       ```bash
@@ -117,7 +146,10 @@ PR #<番号> をマージしました。
 - マージ方式: マージコミット（head: <SHA>）
 - close した Issue: #<N>(CLOSED, completed), #<M>(CLOSED, completed) ／ すでに closed だったもの: #<K> ／ 無し（--close なし）
 - close しなかった Issue: #<L>(OPEN) ／ 無し
-- omp 終了: <ペイン> を /exit → cd ~ → clear 済み
+- base の CI（push）: <ワークフロー名> run <id>: <success|failure|cancelled|pending> ／ run なし
+- 自動リリース: <ワークフロー名> run <id>: <結果> ／ リリースのワークフローなし
+- 新しいタグ・Release: <タグ>（<Release の URL>） ／ 出なかった（理由: <...>） ／ リリースのワークフローなし
+- omp 終了: <ペイン> を /exit → cd ~ → clear 済み ／ 未実施（手順 6 で失敗）
 ```
 
 ## ルール
@@ -125,7 +157,8 @@ PR #<番号> をマージしました。
 - マージは `gh pr merge <PR> --merge` だけ（`--head` があれば `--match-head-commit <SHA>` を足す）。`--squash` / `--rebase` / `--auto` は使わない
 - `--yes` が無いとき、確認カードの承認なしにマージしない
 - `gh issue close` は `--close` に書かれた番号にだけ、理由 `completed` で実行する。`--close` が無ければ実行しない
-- omp の終了処理の途中経過は報告しない
+- マージ後は、base の push で動く CI と自動リリースのワークフローが終わるまで `gh run watch` で待ってから終える。リリースは手動で出さない（`gh release create`・タグの push をしない）
+- omp の終了処理と、base の CI・リリースを待つ途中経過は報告しない
 
 ## 関連
 

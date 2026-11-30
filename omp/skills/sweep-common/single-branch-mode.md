@@ -28,10 +28,11 @@
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-int_branch="${branch_opt:-sweep/${skill_name}-$(date +%Y%m%d-%H%M%S)}"   # S-0-3 で state.json に永続化するまでは手動で保持
-git checkout -B "$int_branch" "origin/$base_branch"
+int_branch="${branch_opt:-sweep/${skill_name}-$(date +%Y%m%d-%H%M%S)}"   # S-0-3 で state.json に永続化するまでは手動で保持。P-0-3a で worktree を作ったときは、そのとき決めた名前をそのまま使う
+[[ "$(git rev-parse --abbrev-ref HEAD)" == "$int_branch" ]] \
+  || git checkout --no-track -B "$int_branch" "origin/$base_branch"   # P-0-3a で作成済みなら不要
 assert_not_base "$main_worktree"   # branch-preflight.md の事前ガード
-git push -u origin "$int_branch"
+git push -u origin HEAD:refs/heads/"$int_branch"
 ```
 
 - **メイン作業ツリーは以降ずっと `$int_branch` に居る。** ベースブランチには戻らない
@@ -76,7 +77,7 @@ git merge --no-ff --no-edit "$work_branch"
 
 | 結果 | 実行すること |
 |---|---|
-| 成功 | `git push origin "$int_branch"` → worktree 掃除 → `git branch -D "$work_branch"` と `git push origin --delete "$work_branch"` → metrics に `status:"integrated"` → Issue close はせずキュー行だけ削除（close は S-3） |
+| 成功 | `git push origin HEAD:refs/heads/"$int_branch"` → worktree 掃除 → `git branch -D "$work_branch"` と `git push origin --delete "$work_branch"` → metrics に `status:"integrated"` → Issue close はせずキュー行だけ削除（close は S-3） |
 | 競合 | `git merge --abort` → 下記 rebase agent を **1 回だけ** 起動 → 再 merge |
 | 再 merge も競合 | `git merge --abort` → そのバッチを諦める。Issue にコメント、metrics に `status:"merge_conflict"`、**キュー行を削除**（残すと停止ガードが永久に停止をブロックする）。他バッチの処理は続行する |
 
@@ -97,13 +98,13 @@ worktree <worktree_path> のブランチ <work_branch> が統合ブランチ <in
 
 ### CI
 
-**各統合では CI 緑を待たない。** CI は最終 PR で 1 回だけ回す。`git push origin "$int_branch"` の結果を観測する必要はない。
+**各統合では CI 緑を待たない。** CI は最終 PR で 1 回だけ回す。`git push origin HEAD:refs/heads/"$int_branch"` の結果を観測する必要はない。
 
 ## フェーズ S-1': ドキュメント系 sweep の統合（spec-sweep / report-sweep）
 
 - 項目ごとの `feat/#<Issue番号>` ブランチは**作らない**。全項目を `$int_branch` 上で順に処理する
 - 項目間の「ベースブランチに戻る」手順は**統合ブランチに居続ける**に読み替える（checkout しない）
-- 各項目のコミット後に `git push origin "$int_branch"`
+- 各項目のコミット後に `git push origin HEAD:refs/heads/"$int_branch"`
 - Issue は open のまま残す（後で `/impl #N` に渡す設計）。最終 PR は Issue をリンクするだけで close しない
 
 ## フェーズ S-2: 統合研磨・最終 PR の作成・CI 確認
@@ -128,7 +129,7 @@ worktree <worktree_path> のブランチ <work_branch> が統合ブランチ <in
    - `--base-ref` は **ベースブランチ**（統合ブランチではない）。sweep が積んだ全差分が対象になる
    - `--skip-minor` 必須: マージゲートは minor を見ない。minor は直すたびに差分が広がって新しい minor が生える
    - `--max-iter 3`: 統合差分は 1 作業単位より大きいので通常の 2 では収束しない
-3. 修正コミットがあれば push する: `git push -u origin sweep/refine-$ts`
+3. 修正コミットがあれば push する: `git push -u origin HEAD:refs/heads/sweep/refine-$ts`
 4. 成功時の JSON 1 行:
    {"work_branch": "sweep/refine-<ts>", "worktree": "<絶対パス>", "refine_status": "<clean|iter_limit|no_progress>", "refine_iters": <K>, "critical_remaining": <N>, "major_remaining": <N>, "minor_remaining": <N>, "pushed": <true|false>}
    起動自体に失敗した場合: {"failure": "<1行で原因>", "worktree": "<作成済みなら絶対パス>"}
@@ -139,7 +140,7 @@ worktree <worktree_path> のブランチ <work_branch> が統合ブランチ <in
 - 修正が 1 件も無かった場合は `pushed: false` で返す。
 ```
 
-**取り込み**: `pushed: true` なら S-1 の統合手順（`git merge --no-ff` → `git push origin "$int_branch"` → worktree 掃除 →
+**取り込み**: `pushed: true` なら S-1 の統合手順（`git merge --no-ff` → `git push origin HEAD:refs/heads/"$int_branch"` → worktree 掃除 →
 作業ブランチ削除）をそのまま使う。キューが空で他に in-flight が居ないので競合は起きない。
 万一競合したら S-1 と同じく rebase agent 1 回 → 諦め（諦めた場合は研磨なしとして扱う）。
 
@@ -159,7 +160,7 @@ PR 本文とレポートに残指摘を明記して人の判断に委ねるこ�
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-git push origin "$int_branch"
+git push origin HEAD:refs/heads/"$int_branch"
 gh pr create --base "$base_branch" --head "$int_branch" --title "<title>" --body-file <body>
 ```
 
@@ -215,6 +216,7 @@ CI fix agent のプロンプトは通常モードのものをそのまま使う�
   - Integrated: <N> / Not integrated: <M>
   ```
 - 「未統合」セクションに `merge_conflict` / `agent_failed` の作業単位を理由付きで列挙する
+- **レポートの最後**に、最終 PR の確認結果を `../pr-report/SKILL.md` の「返却前の確認」の形で書く（PR URL・head・コミット本数・署名・PR 本文・CI・mergeStateStatus）。依頼が「PR 本文は Refs #N だけ」のように本文を指定しているときは、S-2-1 の本文構成より依頼を優先し、`refs-only=N` で本文も確かめて直す
 - `phase=terminal` にするのは **CI 結果を確定させた後**（緑を確認した / CI fix が上限に達した）。PR を出しただけで terminal 化しない
 
 ## spinoff 追跡との関係
