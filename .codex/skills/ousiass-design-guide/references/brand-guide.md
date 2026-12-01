@@ -30,7 +30,7 @@
 | `--accent-soft` | `#e7e7e5` | `#2a2a2a` | ホバー・選択背景 |
 | `--focus` | `#4a72d0` | `#60a5fa` | フォーカスリング（プリズム blue を薄く借用） |
 
-`--mute` は Light / Dark で値が異なる。キャプション・補助用。通常テキストとして AA 4.5:1（`--bone` / `--surface` 上）を満たす。
+`--mute` は Light / Dark で値が異なる。キャプション・補助用。通常テキストとして AA 4.5:1（`--bone` / `--surface` 上）を満たす。Dark の `--row-hover` `#262624` の上の補助文字は `--mute-on-soft` にする（`--mute` は 4.46:1 で届かない）。
 
 フォーカスリング: `2px solid var(--focus)` + `outline-offset: 2px`。フォームの focus は `--ring`（`--focus` を 40%）を使う。
 
