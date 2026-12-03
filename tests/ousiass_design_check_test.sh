@@ -104,6 +104,27 @@ check_hits "T 見出しレシピ: H1 なし・h3 始まりを拾う"  '<h[1-6]' 
 check_hits "T 見出しレシピ: 要素セレクタの指定を拾う"  '(^|[[:space:],}>])h[1-6]' "$FX/finding-heading-tag-swapped.html" hit
 check_hits "T 見出しレシピ: 役割クラスのみの指定は要素セレクタとして拾わない" '(^|[[:space:],}>])h[1-6]' "$FX/pass-heading-no-h1-h3-start.html" nohit
 
+# --- 4. 不透明面とガラスの分担（ナビ・サイドバーは不透明の列に入れない）---
+# C8 の「不透明の --surface」の列挙にサイドバーが入ると、ガラスのナビ（C10）と矛盾する。
+c8_row=$(grep -m1 '^| C8 |' "$CRITERIA")
+c8_opaque=${c8_row#*カード・}
+c8_opaque=${c8_opaque%%は不透明の*}
+if [[ -n "$c8_row" && "$c8_opaque" != *サイドバー* && "$c8_opaque" == *パネル* ]]; then
+    ok "C8: 不透明の --surface の列にサイドバーが入っていない"
+else
+    ng "C8: 不透明の --surface の列にサイドバーが入っている、または C8 の行を読めない ($c8_opaque)"
+fi
+if grep -m1 '^| C10 |' "$CRITERIA" | grep -qF 'ナビ・上のバー・ポップオーバー・モーダル・フローティングツールバー'; then
+    ok "C10: ガラスの対象にナビが入っている"
+else
+    ng "C10: ガラスの対象（ナビ・上のバー・ポップオーバー・モーダル・フローティングツールバー）が読めない"
+fi
+if grep -qF 'Dark の `--row-hover` `#262624` の上の補助文字は `--mute-on-soft` にする' "$DOTFILES_DIR/.claude/skills/ousiass-design-guide/references/brand-guide.md"; then
+    ok "guide: --row-hover の上の補助文字は --mute-on-soft"
+else
+    ng "guide: --row-hover の上の補助文字の指定が無い"
+fi
+
 if [[ $fail -ne 0 ]]; then
     echo "ousiass design check のテストに失敗した" >&2
     exit 1
