@@ -44,9 +44,9 @@ description: 機能要望とバグ報告を一括ヒアリングし、バグは 
 | P-0 の直後 | S-0 を実行。P-0 で確定したベースから統合ブランチを切って push する |
 | フェーズ2 の計画提示 | 機能要望に `→ 統合ブランチ <int_branch> 上で spec-gen` と表示する（PR の予告は添えない） |
 | 3-5 手順1 | `feat/#<Issue番号>` ブランチ作成を**行わない**（統合ブランチ上で作業する） |
-| 3-5 手順3 | push 先は統合ブランチ（項目ごとに `git push origin "$int_branch"`） |
+| 3-5 手順3 | push 先は統合ブランチ（項目ごとに `git push origin HEAD:refs/heads/"$int_branch"`） |
 | 3-5 手順4 | 「ベースブランチに戻る」を**統合ブランチに居続ける**に読み替える |
-| フェーズ4 の前 | 機能要望が 1 件以上あれば統合ブランチを `git push origin "$int_branch"` して終える。**`single-branch-mode.md` の S-2（統合研磨・最終 PR 作成・CI 確認）は実行しない**。Issue は close しない（後で `/impl #N` `/bug-fix #N` に渡す設計） |
+| フェーズ4 の前 | 機能要望が 1 件以上あれば統合ブランチを `git push origin HEAD:refs/heads/"$int_branch"` して終える。**`single-branch-mode.md` の S-2（統合研磨・最終 PR 作成・CI 確認）は実行しない**。Issue は close しない（後で `/impl #N` `/bug-fix #N` に渡す設計） |
 | フェーズ4 の報告 | ブランチ名の代わりにベース / 統合ブランチ名を提示する。PR URL は出さない（存在しない）。バグ Issue の一覧は変更なし |
 
 機能要望が 0 件（バグのみ）だった場合は統合ブランチに何も積まれないので、統合ブランチを削除して終わる（`git checkout "$base_branch" && git branch -D "$int_branch" && git push origin --delete "$int_branch"`）。

@@ -103,7 +103,7 @@ graph TD
 | `/omp-done-check` | omp の完了報告を、`gh pr view` / `gh pr checks` で head と CI を確かめてから ✅ にして悠太さんへ報告 |
 | `/omp-intake-check` | ほかのボットからの omp 依頼を、送る前に 5 項目で確認。決まっていない点は依頼元へ差し戻し |
 | `/omp-instruction-card` | omp のペインへ、指示の全文を見せて確認を取り、貼り付け・Enter・Working 確認まで行う |
-| `/merge-closeout` | `<PR> [--close "#12 #13"] [--head <SHA>] [--yes]`。マージ確認 → マージコミットでマージ → `--close` の Issue だけ close（無ければ close しない）→ state 確認 → omp の終了処理 |
+| `/merge-closeout` | `<PR> [--close "#12 #13"] [--head <SHA>] [--yes]`。マージ確認 → マージコミットでマージ → `--close` の Issue だけ close（無ければ close しない）→ state 確認 → base の CI と自動リリースを `gh run watch` で見届け（リリースは手動で出さない）→ omp の終了処理 |
 | `/retro` | ミスの型を 1 行ずつ記録し、月 1 回見直して同じ型が 2 回以上なら dotfiles の Issue にする |
 
 ### メタ（スキル管理）

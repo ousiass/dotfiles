@@ -27,6 +27,7 @@ omp が「完了」と報告しても、それだけでは完了扱いにしな�
    - `headRefOid` が報告の SHA と一致するか（先頭の数桁ではなく全桁で比べる）
    - `state` が `OPEN`、`isDraft` が `false` か
    - `statusCheckRollup` / `gh pr checks` の全チェックが成功か（failure・pending・skipped を見落とさない）
+   - 完了報告の最後に `## 返却前の確認`（PR URL・head 40 桁・コミット本数・Signed-off-by と GitHub Verified・PR 本文・CI・mergeStateStatus）があるか。無ければ書き直しを依頼する。あれば、head・本数（`gh api repos/<repo>/compare/<base>...<head> --jq .total_commits`）・本文・mergeStateStatus を `gh` で取り直して突き合わせる（依頼の条件が「PR 本文は Refs #N だけ」なら本文もそれと一致するか）
    - skipped は、前段の失敗で飛ばされたものなら失敗として扱う。設定上の意図（`if:` 条件など）と確かめられたものだけ許容し、理由を報告に添える（`.claude/CLAUDE.md` の `## 完了報告` と同じ区別）
 3. **失敗・pending があれば ✅ にしない**
    1. 失敗なら `gh run view <run-id> --log-failed` などで原因を調べる（pending なら完了まで待って、手順 2 をやり直す）
