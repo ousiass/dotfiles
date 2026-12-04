@@ -254,7 +254,7 @@ Claude Code 版からの書き換え規則:
 | `pr-merge` | `/pr-merge <owner/repo> #<N> head=<sha> base=<branch> issues=#A:completed #B:not_planned` | head・base・OPEN・MERGEABLE・CI を確かめ、`gh pr merge --merge --match-head-commit` で 1 本だけマージし、一覧の Issue だけ close する。外れたら止める |
 | `ci-rerun-watch` | `/ci-rerun-watch <owner/repo> <run-id>\|#<PR> [avoid=<runner>] [cancel-on-avoid]` | 失敗したジョブだけ `gh run rerun --failed` で 1 回回し、完了まで見守る。ジョブごとの runner・OS・結果・最初の失敗ステップを報告する。コードは変えない |
 
-`pr-merge` は `merge-chain`（複数 PR・衝突の解消・main の CI）や `.claude/skills/merge-closeout`（確認カード・omp の終了処理）とは別で、後者 2 つは変えていない。
+`pr-merge` は `merge-chain`（複数 PR・衝突の解消・main の CI）や `.claude/skills/merge-closeout`（確認カード）とは別で、後者 2 つは変えていない。
 
 ## plugins（`~/.omp/plugins/` 管理下。dotfiles には実体もロックファイルも置かない）
 

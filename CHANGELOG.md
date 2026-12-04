@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 🐛 Bug Fixes / バグ修正
+
+- Remove the omp self-exit step from `merge-closeout` / `merge-closeout` から omp 自身がペインを終了する手順（`/exit` → `cd ~` → `clear`）と最終結果の「omp 終了」行を削除。ペインの終了は swarm-console の `pane_close`（窓口役）が行う。`.claude/CLAUDE.md` の完了報告にも「ペインの終了は窓口役がやる。自分ではせず、報告にも未実施と書かない」を追記し、`omp-instruction-card`・`pr-merge`・`omp/README.md` の終了処理への言及を整理
+
 ### ✨ New Features / 新機能
 
 - Add `--close` / `--head` / `--yes` to `merge-closeout` / `/merge-closeout <PR> [--close "#12 #13"] [--head <SHA>] [--yes]` に変更。`--close` に書いた Issue だけをマージ後に `--reason completed` で close し、無ければ `gh issue close` を実行しない（`closingIssuesReferences` や本文の `#N` から close 対象を拾う手順を廃止）。`--head` は `headRefOid` との一致を確かめて `gh pr merge --merge --match-head-commit <SHA>` でマージ、`--yes` は手順 2 の確認カードを省く。マージ前に `Closes` 紐付けを読み取り専用で検出し、ベースがデフォルトブランチで `--close` に無い OPEN の Issue があれば（GitHub が自動 close してしまうため）マージせず報告して止まる。引数が読めないときは聞き返さず失敗として返す。マージ後に close した Issue と close しなかった Issue の state を `gh` で確かめ、最終結果に書く
