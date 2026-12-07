@@ -4,7 +4,7 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `5d816f8`（フル SHA `5d816f8fde675938647d43d521441c40d9a13b77`。PR #5 のマージコミットで、PR #4 の見出し変更を含む）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み
+- 要約の取り込み時点: `5d816f8`（フル SHA `5d816f8fde675938647d43d521441c40d9a13b77`。PR #5 のマージコミットで、PR #4 の見出し変更を含む）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（ベタの `#0e0e0e`）・ガラス・不透明面（`--surface` `--row-hover` `--accent-soft`）は brand-guide 側の改定に合わせた記述で、固定 SHA は未更新（brand-guide 側のマージ後に更新する）
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
@@ -21,15 +21,16 @@
 | トークン | Light | Dark | 用途 |
 |---|---|---|---|
 | `--ink` | `#050505` | `#ffffff` | 文字・ロゴ・主要アイコン |
-| `--bone` | `#f5f5f4` | `#050505` | ページ背景 |
+| `--bone` | `#f5f5f4` | `#0e0e0e` | ページ背景（Dark はベタ。グラデーションにしない） |
 | `--mute` | `#6b6b6e` | `#8b8b8e` | 補助テキスト・キャプション（`--bone` / `--surface` 上で AA 4.5:1 以上。本文の長文には使わない）。スクロールバー thumb の基準色でもある（§10） |
-| `--surface` | `#ffffff` | `#141414` | カード・パネル |
+| `--surface` | `#ffffff` | `#1c1c1a` | カード・パネル（不透明） |
+| `--row-hover` | （変更なし） | `#262624` | 一覧・表の行ホバー（ライトは従来の行ホバーのまま） |
 | `--border` | `#e7e7e5` | `#2a2a2a` | 罫線・区切り |
 | `--accent` | `#050505` | `#f5f5f4` | 主ボタン・リンク・選択状態（インク色そのもの） |
-| `--accent-soft` | `#e7e7e5` | `#2a2a2a` | ホバー・選択背景 |
+| `--accent-soft` | `#e7e7e5` | `#2a2a2a` | ホバー・選択背景（Dark の選択中は `#2a2a2a`。行ホバーは `--row-hover`） |
 | `--focus` | `#4a72d0` | `#60a5fa` | フォーカスリング（プリズム blue を薄く借用） |
 
-`--mute` は Light / Dark で値が異なる。キャプション・補助用。通常テキストとして AA 4.5:1（`--bone` / `--surface` 上）を満たす。
+`--mute` は Light / Dark で値が異なる。キャプション・補助用。通常テキストとして AA 4.5:1（`--bone` / `--surface` 上）を満たす。Dark の `--row-hover` `#262624` の上の補助文字は `--mute-on-soft` にする（`--mute` は 4.46:1 で届かない）。
 
 フォーカスリング: `2px solid var(--focus)` + `outline-offset: 2px`。フォームの focus は `--ring`（`--focus` を 40%）を使う。
 
@@ -56,9 +57,25 @@
 
 ### ダーク背景
 
-- ページキャンバス: `--bone` = `#050505`（ほぼ黒）
-- パネル／カード／サイドバー: `--surface` = `#141414`
-- 禁止: 真っ黒 `#000` / `#000000` の直置き（コントラストが強すぎて「静か」が崩れる）
+- ページ背景はベタの `#0e0e0e`（`--bone`）。グラデーションにしない
+- 色のたまりや写真をアプリ全体の背景にしない
+- 面はすべて**不透明**にする: カード・パネル・サイドバーは `--surface` ダーク `#1c1c1a`、行ホバーは `--row-hover` ダーク `#262624`、選択中は `--accent-soft` ダーク `#2a2a2a`
+- 禁止: ページ背景を `#0e0e0e` 以外（`#000` / `#000000`・`#050505`・グラデーション）にすること。`#000` / `#000000` の直置きはコントラストが強すぎて「静か」が崩れる
+- 禁止: 面に `#141414` `#141413` など旧値を使うこと、屈折で奥が歪む表現、緑がかった暗さ、写真を全体の背景にすること。ライトは変えない
+
+### ガラス（ダークの浮いている部品だけ）
+
+- 対象は浮いている部品だけ: モーダル・ポップオーバー・ドロップダウン・トースト、ヘッダー（下にコンテンツが重なるときだけ）。平らな面（カード・パネル・サイドバー・一覧・本文・表・コンテンツが重ならないヘッダー）には使わない（不透明の `--surface`）
+  ```css
+  background: rgba(20, 20, 18, 0.42);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35);
+  ```
+- 角丸は今のまま（部品ごとの `--r-*`）
+- `backdrop-filter` が使えない環境では、不透明の `#1c1c1a`（`--surface`）にする
+- ガラスの下でも文字が読めること（`--mute` を含め通常テキスト AA 4.5:1 以上）
 
 ## 2. タイポグラフィ
 
@@ -116,7 +133,7 @@
 - 既定: `--stroke` = `1px solid var(--border)`（カード・入力・区切り）
 - 強調: `1px var(--mute)`（チェックボックス外枠など）
 - 空状態・ドロップ領域: `1px dashed`
-- 影: `--shadow-modal` = `0 1px 2px rgba(0,0,0,.06)` を**モーダルのみ**。カードは影なし
+- 影: `--shadow-modal` = `0 1px 2px rgba(0,0,0,.06)` を**モーダルのみ**。カードは影なし。例外はダークのガラス面（上記「ガラス」）で、その `box-shadow` だけを使う
 
 ### 間隔レシピ（名前付きトークン）
 
@@ -140,7 +157,7 @@
 - **トースト**: 画面下中央（端から 24）・高さ 40・ピル・`--ink` 地に `--bone` 字。3 秒（アクション付き 5 秒）で自動消去。同時 1 つ（新しいものが前を置き換え）。1 行の短文。アクションは 1 つまで（SemiBold「元に戻す」）。エラー詳細・フォーム検証・確認・破壊的操作には使わない（モーダル / インラインアラート）。トークン案: `--toast-h` 40 / `--toast-duration` 3s / `--toast-duration-action` 5s / `--toast-offset` 24px
 - **スナックバー**: 画面下（端寄せ可）・`--surface` + border・やや長め・戻せる操作の結果（アーカイブしました＋元に戻す）。迷ったら「戻せる作業結果 → スナック、一瞬の確認 → トースト」
 - **空状態**: 破線 border・`--r-lg`・padding 48/24・アイコン（`--icon-xl` 32 可）＋文言＋主ボタン
-- **テーブル**: 見出し行 SemiBold 12 `--mute` ＋下線 1px。本文 Regular 14。数値列は JetBrains Mono 右寄せ。行ホバー `--accent-soft`。padding 上下 10 / 左右 12（compact は 6 / 8）。トークン: `--table-pad-y` `--table-pad-x` `--table-pad-y-compact` `--table-pad-x-compact` `--table-head-size` `--table-body-size` `--table-row-hover` `--table-divider`
+- **テーブル**: 見出し行 SemiBold 12 `--mute` ＋下線 1px。本文 Regular 14。数値列は JetBrains Mono 右寄せ。行ホバーはダークで `--row-hover`、ライトは従来どおり `--accent-soft`。padding 上下 10 / 左右 12（compact は 6 / 8）。トークン: `--table-pad-y` `--table-pad-x` `--table-pad-y-compact` `--table-pad-x-compact` `--table-head-size` `--table-body-size` `--table-row-hover` `--table-divider`
 - **リスト**: テキストリスト項目間 8（`--list-gap`）/ 記号→文字 10（`--list-marker-gap`）。番号は Mono `--mute`。設定行は最小高さ 48（`--list-row-h`）・左右 16（`--list-row-pad-x`）・区切り 1px。2 行リストはタイトル Regular＋`--mute` キャプション（間 2 `--list-title-caption-gap`・行間 12 `--list-two-line-gap`）
 - **カード**: `--surface` + 1px `--border` + `--r-lg`、影なし。入れ子パネルは `--bone` + `--r-md`
 - **タブ**: 下線 2px `--accent`。**セグメント**: `--accent-soft` 地＋`--surface` の選択面
