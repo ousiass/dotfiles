@@ -1,7 +1,7 @@
 # Ousiass デザインガイド準拠チェック項目
 
 正は brand-guide（https://ousiassllc.github.io/brand-guide/ ）。値の詳細は `ousiass-design-guide` スキルの `references/brand-guide.md`（要約）。食い違ったらガイドが正。本書の基準の固定 SHA は `5d816f8`（フル SHA `5d816f8fde675938647d43d521441c40d9a13b77`）。見出しは `index.html#typography` / `tokens-preview.html#heading-compact`、スクロールバーは `index.html#scrollbar` / `tokens-preview.html#scrollbar`。
-「ガイドにない部品・値・モーションは使わない」が全項目の前提。ダークのページ背景（光・フェード・粒）とガラスの値は brand-guide main `cd2d0fb5` の「4. ダークのページ背景とガラス」の公開値（固定 SHA は未更新）。`--mute-on-soft` は `#soft-ripple`、Dark の `--shadow-modal` は `#layers` の公開値。
+「ガイドにない部品・値・モーションは使わない」が全項目の前提。ダークのページ背景（光・フェード・粒）とガラスの値は brand-guide main `cd2d0fb5` の「4. ダークのページ背景とガラス」の公開値（固定 SHA は未更新）。Dark の不透明の面の縁（`--surface-border` `rgba(255, 255, 255, .08)`・`--surface-highlight` `rgba(255, 255, 255, .04)`）は brand-guide PR #102（未マージ）の提案値（固定 SHA は未更新）。`--mute-on-soft` は `#soft-ripple`、Dark の `--shadow-modal` は `#layers` の公開値。
 
 重大度: 🔴 重大（ガイドの明示禁止に直接違反し、ブランドを崩す）/ 🟠 重要（ガイドからの逸脱）/ 🟡 提案（トークン化・整理）/ 🟢 軽微。禁止・逸脱・提案の区別は、各項目の「重大度」欄の値に従う。正本が「基本」「近似」「見本」と書いている値のずれ（例: 幅が 8px から外れる）は 🟡 に留め、正本が定めた要素・色そのものの欠落（矢印が残る・thumb 色が違う など。hover / active だけの未指定は 🟡）を 🟠 とする。**ガイドにない禁止を作らない**（ガイドが定めていないことは指摘にせず、「ガイドへの追加提案」に分ける）。
 
@@ -23,6 +23,7 @@
 | C10 | ガラス（`backdrop-filter` ＋半透明地）は浮かぶ面（サイドバー（ナビ）・上のバー・ポップオーバー・ドロップダウン・モーダル・トースト・フローティングツールバー）に使う。ナビや上のバーにガラスが無い（不透明の面のまま）のは指摘。一覧・本文・表・カードはガラスにせず不透明の `--surface`（`#1c1c1a`）。`backdrop-filter` が無い環境と、白い内容（PDF・ドキュメント・淡いプレビュー）の上に開くモーダルは不透明の `#1c1c1a`（`@supports not (backdrop-filter: …)` 等）。ガラスの値は `background: rgba(20, 20, 18, 0.42)` / `backdrop-filter: blur(28px) saturate(1.7)`（`-webkit-` 付き）/ `border: 1px solid rgba(255, 255, 255, 0.18)` / `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35)` | ナビ・上のバーが不透明の `#1c1c1a` のまま、カード・一覧・表・本文に `backdrop-filter`、ページ全面を半透明＋ぼかし、`backdrop-filter` 非対応環境で半透明のまま、白い PDF の上のモーダルがガラス | 🟠 |
 | C11 | ガラスの下（ガラス面とその背景）で文字が読める。通常テキストは AA 4.5:1 以上で、`--mute` `#8b8b8e` が 4.5:1 未満になる組み合わせを含む。ガラスの背後に写真・色のたまり・明るい面が来る構成を確認する。実際に重なる背景（Light / Dark、スクロール位置）で見る | ガラスのドロップダウンの上で `--mute` のキャプションが背後の明るい面に埋もれる、コントラスト未計測のまま `--mute` を載せる | 🟠 |
 | C12 | `--accent-soft`（ホバー・選択）の上、Dark の `--row-hover` `#262624` の上、Light の `--surface-sel` の上の補助文字は `--ink` か `--mute-on-soft`（`color-mix(in srgb, var(--mute) 85%, var(--ink))`。目安は Light `#5c5c5e` / Dark `#9c9c9f`）。`--mute` のまま置かない（`--accent-soft` 上は Light 4.29:1 / Dark 4.22:1、Dark の `--row-hover` 上は 4.46:1 で AA に届かない）。新しい HEX は作らない | 選択中の行の説明が `--mute` のまま、`has-checked:bg-accent-soft` の中に `text-mute` | 🟠 |
+| C13 | Dark の不透明の面（一覧・本文・表・カード・バナー・不透明モーダル。塗りは `--surface` `#1c1c1a`）は、枠なしの一色にしない。塗りはそのままで、縁 `border: 1px solid var(--surface-border)`（`--surface-border` = `rgba(255, 255, 255, .08)`）と上辺のハイライト `box-shadow: inset 0 1px 0 var(--surface-highlight)`（`--surface-highlight` = `rgba(255, 255, 255, .04)`）を付ける。ガラスの縁（`rgba(255, 255, 255, 0.18)`）より弱く、ガラスのほうが手前に見える差を残す。`backdrop-filter` が無い環境と白い内容の上に開く不透明のモーダルも同じ。行（ホバー `--row-hover` `#262624`・選択 `--accent-soft` `#2a2a2a`）には縁を付けず、値も変えない。Light は変えない（カード・表は枠なしのまま） | Dark で `background: #1c1c1a` / `var(--surface)` / `bg-surface` だけで縁もハイライトも無いカード・表・パネル・モーダル、縁を `--border`（`#2a2a2a`）で済ませる、縁を `.18` にしてガラスと同じにする、行に `border` を付ける、Light のカードに枠を足す | 🟠 |
 
 ## T. タイポグラフィ
 
@@ -165,7 +166,7 @@ rg -n -i -- '--(success|warning|danger|info)\s*:' <dir>
 rg -n '\b(text|bg|border|ring)-(red|green|yellow|pink|rose|fuchsia|orange|amber|emerald|lime)-[0-9]{2,3}(/[0-9]+)?\b|\b(bg|text)-(pink|rose|red|green)-50\b' <dir>
 rg -n -i 'badge|pill|chip|status|tag' <dir>
 # ↑ ヒットした部品の色が 4 トークン＋淡い塗り（文字 / 枠40% / 地10%）かを読んで判定
-# C8〜C12 純黒・ダークの地と面・ガラス・補助文字（候補検出。ダークかどうか・面の種類は読んで判定）
+# C8〜C13 純黒・ダークの地と面・ガラス・補助文字・面の縁（候補検出。ダークかどうか・面の種類は読んで判定）
 rg -n -i '#(000|000000)([^0-9a-f]|$)|rgb\([[:space:]]*0[[:space:]]*,[[:space:]]*0[[:space:]]*,[[:space:]]*0[[:space:]]*\)|bg-black' <dir>
 rg -n -i '#(050505|141413|141414|1c1b19)([^0-9a-f]|$)|linear-gradient|radial-gradient|conic-gradient' <dir>
 # ↑ ダークのページ背景（--page・body / html の background）が #000 / #050505 なら C9。斜めグラデ 1 枚（linear-gradient が地の全面）なら C9。面（--surface・カード・パネル）が #141414 / #141413 など旧値なら C8。Light の --ink（#050505）、プリズム・チャートなど地以外のグラデは対象外。光の radial-gradient とフェードの linear-gradient は地の 5 枚なので正しい
@@ -175,6 +176,10 @@ rg -n -i 'blur\([[:space:]]*64px|z-index:[[:space:]]*-1|mix-blend-mode:[[:space:
 # ↑ ダークの地の 5 枚（光 2 枚・フェード・粒）が地として描かれているか。0 件で body / html の background がベタ 1 色だけなら C9（光なし）。z-index:-1 は body の背景の裏に隠れる形なら C9。全面を不透明の面で埋めて光が見えないかは実描画で確認（C8）
 rg -n -i -- '--mute-on-soft|accent-soft|row-hover|surface-sel' <dir>
 # ↑ C12 / C8 の候補。該当の面の上の補助文字（text-mute・var(--mute)）を読んで判定。行ホバーと選択が同じ色でないかも見る
+rg -n -i 'background:[[:space:]]*(#1c1c1a|var\(--surface\))|bg-surface([^-a-z]|$)' <dir> | rg -v 'surface-border'
+# ↑ C13 の候補。Dark の不透明の面（カード・表・パネル・モーダル・バナー）で、同じ行に --surface-border が無いものを拾う（border: が --border や #2a2a2a のものも拾う）。縁もハイライトも無い一色の面、縁が --surface-border でない面なら C13。行（--row-hover・--accent-soft）・Light の面は対象外なので、ダークの面かを読んで判定。複数行に分けて書かれた縁は、この行だけでは見えないので該当ブロックを読む
+rg -n -i 'surface-border|surface-highlight|rgba\([[:space:]]*255[[:space:]]*,[[:space:]]*255[[:space:]]*,[[:space:]]*255[[:space:]]*,[[:space:]]*0?\.(04|08)\)' <dir>
+# ↑ C13 の縁とハイライトのトークンの使用。ダークの面があるのに 0 件なら C13（縁・ハイライトなし）。縁が 0.18（ガラスの値）なら不透明の面に使うのは C13
 rg -n -i 'font-mono[^"]*text-xs|text-xs[^"]*font-mono|(JetBrains Mono|monospace)[^}]*font-size:[[:space:]]*12px' <dir>
 # ↑ T9 の候補。主コンテンツ（出力・ログ・コード）か補助かを読んで判定
 # O10 / O11 標準コントロール

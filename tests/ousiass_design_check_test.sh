@@ -7,7 +7,7 @@
 #   1. .claude と .codex の「参照ファイル・テンプレート」が一致していること（SKILL.md だけは
 #      frontmatter や対話ツールの記法が違うので比べない）。片方だけ更新するドリフトを防ぐ。
 #   2. 基準の固定 SHA が guide（要約）と check（基準）で食い違わないこと。
-#   3. check-criteria.md の「機械検出のレシピ」（C8〜C12 ダーク地・面・ガラス・補助文字 / T6〜T9 見出し・等幅 / B スクロールバー）が、
+#   3. check-criteria.md の「機械検出のレシピ」（C8〜C13 ダーク地・面・ガラス・補助文字・面の縁 / T6〜T9 見出し・等幅 / B スクロールバー）が、
 #      `rg` 無しの環境（CI・macOS の既定）でも `grep -E` に読み替えて動き、
 #      tests/fixtures/ousiass-design-check/ の見本から期待どおりの「候補」を拾うこと。
 #      レシピは候補検出だけで、合否の判定ではない（判定は文脈・computed style・実動作で行う）。
@@ -61,10 +61,10 @@ else
 fi
 
 # --- 3. 検出レシピ（rg → grep -E へ機械的に読み替えて実行）---
-# check-criteria.md のコードブロックから、C8〜C12 以降（T6〜T9 / B を含む）の行だけを取り出す。
-recipes=$(awk '/^# C8〜C12/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
+# check-criteria.md のコードブロックから、C8〜C13 以降（T6〜T9 / B を含む）の行だけを取り出す。
+recipes=$(awk '/^# C8〜C13/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
 if [[ -z "$recipes" ]]; then
-    ng "check-criteria.md から C8〜C12 / T6〜T9 / B のレシピを取り出せない"
+    ng "check-criteria.md から C8〜C13 / T6〜T9 / B のレシピを取り出せない"
 fi
 
 # 目印の断片 $1 を含むレシピを、$2（ファイルまたはディレクトリ）に対して grep -E で実行し、ヒット数を返す。
@@ -72,7 +72,7 @@ run_recipe() {
     local marker="$1" target="$2" line cmd
     line=$(printf '%s\n' "$recipes" | grep -F -- "$marker" | head -1)
     [[ -n "$line" ]] || { echo "NORECIPE"; return; }
-    cmd=$(printf '%s\n' "$line" | sed -e 's/^rg -n -i /grep -rniE /' -e 's/^rg -n /grep -rnE /' -e "s|<dir>|\"$target\"|")
+    cmd=$(printf '%s\n' "$line" | sed -e 's/^rg -n -i /grep -rniE /' -e 's/^rg -n /grep -rnE /' -e 's/ | rg -v / | grep -vE /' -e "s|<dir>|\"$target\"|")
     eval "$cmd" 2>/dev/null | wc -l | tr -d ' '
 }
 
@@ -105,7 +105,7 @@ check_hits "T 見出しレシピ: 要素セレクタの指定を拾う"  '(^|[[:
 check_hits "T 見出しレシピ: 役割クラスのみの指定は要素セレクタとして拾わない" '(^|[[:space:],}>])h[1-6]' "$FX/pass-heading-no-h1-h3-start.html" nohit
 
 # --- 4. ダークの地・面・ガラス・補助文字・等幅・ページ全体のバー ---
-# C8〜C12: ダークの地は #0e0e0e のインクの上に光・フェード・粒の 5 枚。ベタ 1 色・斜めグラデ 1 枚・#000 / #050505 は地の違反、
+# C8〜C13: ダークの地は #0e0e0e のインクの上に光・フェード・粒の 5 枚。ベタ 1 色・斜めグラデ 1 枚・#000 / #050505 は地の違反、
 # #141414 などは面の旧値、ガラスはナビ・上のバー・ポップオーバー・モーダル・トースト（一覧・本文・表・カードは不透明）。
 check_hits "C8 純黒レシピ: ダークの地が #000 の見本を拾う"           'bg-black' "$FX/finding-dark-black.html"     hit
 check_hits "C8 純黒レシピ: 光とガラスの正しい見本は拾わない"         'bg-black' "$FX/pass-dark-glow.html"         nohit
@@ -118,6 +118,12 @@ check_hits "C9 光レシピ: z-index:-1 に隠れた光を候補に拾う"      
 check_hits "C10 ガラスレシピ: 平らなカードのガラスを拾う"             'backdrop-filter' "$FX/finding-glass-flat.html" hit
 check_hits "C10 ガラスレシピ: ナビ・上のバーのガラスを拾う"           'backdrop-filter' "$FX/pass-dark-glow.html"     hit
 check_hits "C10 ガラスレシピ: ナビが不透明のままの見本は拾わない（0 件ならガラス無し）" 'backdrop-filter' "$FX/finding-dark-flat.html" nohit
+# C13: Dark の不透明の面は枠なしの一色にしない。縁なしの一色の面（--surface-border が無い行）を候補に拾い、縁とハイライトを付けた見本は拾わない
+check_hits "C13 面レシピ: 枠なしの一色の面（カード・表・不透明モーダル・縁が --border だけの面）を拾う" 'bg-surface([^-a-z]|$)' "$FX/finding-surface-flat.html" hit
+check_hits "C13 面レシピ: 縁 --surface-border とハイライトを付けた面（ガラスのフォールバック・白い内容の上のモーダル・カード）は拾わない" 'bg-surface([^-a-z]|$)' "$FX/pass-dark-glow.html" nohit
+check_hits "C13 面レシピ: 地だけで面の無い見本は拾わない" 'bg-surface([^-a-z]|$)' "$FX/finding-dark-black.html" nohit
+check_hits "C13 トークンレシピ: 縁とハイライトの見本を拾う" 'surface-border|surface-highlight' "$FX/pass-dark-glow.html" hit
+check_hits "C13 トークンレシピ: 縁もハイライトも無い見本は拾わない（0 件なら縁なし）" 'surface-border|surface-highlight' "$FX/finding-surface-flat.html" nohit
 check_hits "C12 候補レシピ: 選択面の上の --mute の見本を拾う"         '--mute-on-soft|accent-soft' "$FX/finding-mute-on-soft.html" hit
 check_hits "C12 候補レシピ: --mute-on-soft の見本も候補に拾う（合否は文字色を読んで決める）" '--mute-on-soft|accent-soft' "$FX/pass-dark-glow.html" hit
 check_hits "T9 等幅レシピ: 12px の等幅（CSS・text-xs）を拾う"          'text-xs[^"]*font-mono' "$FX/finding-mono-12.html" hit
@@ -179,6 +185,25 @@ if [[ "$c10_row" == *サイドバー（ナビ）*上のバー*ポップオーバ
     ok "C10: ナビ・上のバー・ポップオーバー・モーダル・トーストはガラス、一覧・本文・表・カードは不透明、非対応と白い内容の上は #1c1c1a"
 else
     ng "C10: ガラスの対象・ガラス無しの指摘・不透明の面・非対応と白い内容の上の記述を読めない"
+fi
+# C13: Dark の不透明の面は枠なしの一色にしない。縁 --surface-border .08・ハイライト --surface-highlight .04・ガラスの縁 .18 より弱い・行には付けない・Light は変えない。
+c13_row=$(grep -m1 '^| C13 |' "$CRITERIA")
+if [[ "$c13_row" == *枠なしの一色*'`--surface-border`'*'`rgba(255, 255, 255, .08)`'* && "$c13_row" == *'`--surface-highlight`'*'`rgba(255, 255, 255, .04)`'* \
+    && "$c13_row" == *'inset 0 1px 0 var(--surface-highlight)'* && "$c13_row" == *'`rgba(255, 255, 255, 0.18)`'*より弱く* \
+    && "$c13_row" == *行*'`#262624`'*'`#2a2a2a`'*縁を付けず* && "$c13_row" == *'Light は変えない'* && "$c13_row" == *不透明のモーダル* ]]; then
+    ok "C13: Dark の不透明の面は枠なしの一色にしない（縁 .08・ハイライト .04・ガラス .18 より弱い・行には付けない・Light は変えない）"
+else
+    ng "C13: Dark の不透明の面の縁とハイライトの行を読めない"
+fi
+# 見本: 通る例は縁とハイライトのトークン・カードと不透明モーダルへの適用があり、行に border が無い。捕まる例は --surface-border を持たない
+if grep -qF -- '--surface-border:rgba(255,255,255,.08);--surface-highlight:rgba(255,255,255,.04)' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.card\{[^}]*background:var\(--surface\);border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)\}' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.modal-on-white\{background:#1c1c1a;border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)\}' "$FX/pass-dark-glow.html" \
+    && ! grep -qE '^\.row[^{]*\{[^}]*[;{ ]border(-(top|right|bottom|left|width|style|color))?:' "$FX/pass-dark-glow.html" \
+    && ! grep -qF -- '--surface-border' "$FX/finding-surface-flat.html"; then
+    ok "見本 pass-dark-glow: 不透明の面に縁 .08・ハイライト .04（行には縁なし）／finding-surface-flat: 縁のトークンなし"
+else
+    ng "見本 pass-dark-glow の縁とハイライト、または finding-surface-flat の縁なしが指定どおりでない"
 fi
 # C12 / T9 / B7 / S3 の行
 c12_row=$(grep -m1 '^| C12 |' "$CRITERIA")
@@ -256,6 +281,19 @@ if grep -qF 'Light `0 1px 2px rgb(0 0 0 / 6%)`、Dark `0 1px 2px rgb(0 0 0 / 40%
     ok "guide: --shadow-modal は Light 6%・Dark 40%"
 else
     ng "guide: --shadow-modal の Light / Dark の値が無い"
+fi
+
+if grep -qF '| `--surface-border` | （なし。Light は枠なし） | `rgba(255, 255, 255, .08)` |' "$guide_md" \
+    && grep -qF '| `--surface-highlight` | （なし。Light は変更なし） | `rgba(255, 255, 255, .04)` |' "$guide_md" \
+    && grep -qF '**Dark は、枠なしの一色の面を使わない。**' "$guide_md" \
+    && grep -qF '`border: 1px solid var(--surface-border)`' "$guide_md" \
+    && grep -qF '`box-shadow: inset 0 1px 0 var(--surface-highlight)`' "$guide_md" \
+    && grep -qF 'ガラスの縁（`rgba(255, 255, 255, 0.18)`）より弱く、ガラスのほうが手前に見える差を残す' "$guide_md" \
+    && grep -qF '行には縁を付けない。行のホバー `#262624`・選択 `#2a2a2a` は値も変えない' "$guide_md" \
+    && grep -qF 'この不透明のモーダルにも縁 `--surface-border` とハイライト `--surface-highlight` を付ける' "$guide_md"; then
+    ok "guide: Dark の不透明の面は縁 --surface-border .08 とハイライト .04、枠なしの一色にしない・行には付けない・不透明モーダルにも付ける"
+else
+    ng "guide: Dark の不透明の面の縁とハイライトの記述が表・本文に無い"
 fi
 
 if [[ $fail -ne 0 ]]; then
