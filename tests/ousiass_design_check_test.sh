@@ -118,6 +118,16 @@ check_hits "C9 光レシピ: z-index:-1 に隠れた光を候補に拾う"      
 check_hits "C10 ガラスレシピ: 平らなカードのガラスを拾う"             'backdrop-filter' "$FX/finding-glass-flat.html" hit
 check_hits "C10 ガラスレシピ: ナビ・上のバーのガラスを拾う"           'backdrop-filter' "$FX/pass-dark-glow.html"     hit
 check_hits "C10 ガラスレシピ: ナビが不透明のままの見本は拾わない（0 件ならガラス無し）" 'backdrop-filter' "$FX/finding-dark-flat.html" nohit
+# C11（白い下地・写真・映像の上の浮かぶガラスは不透明の --surface）: 白い下地・写真・映像を候補に拾い、同じ画面のガラス（backdrop-filter）の有無で判定する
+check_hits "C11 下地レシピ: 白い資料の上の見本を拾う（候補）"                       '<video' "$FX/finding-glass-over-white.html"  hit
+check_hits "C11 ガラスレシピ: 白い資料の上のガラスのトーストを拾う"               'backdrop-filter' "$FX/finding-glass-over-white.html" hit
+check_hits "C11 下地レシピ: 白い資料の上を不透明にした見本も下地は拾う（候補）"   '<video' "$FX/pass-opaque-over-white.html"    hit
+check_hits "C11 ガラスレシピ: 白い資料の上を不透明の --surface にした見本はガラスを拾わない" 'backdrop-filter' "$FX/pass-opaque-over-white.html" nohit
+check_hits "C11 ガラスレシピ: 不透明の見本は縁とハイライトを持つ"                 'surface-border|surface-highlight' "$FX/pass-opaque-over-white.html" hit
+# C4（中立のステータスピルは 地 --surface-sel・文字 --mute-on-soft・--r-full・縁なし）
+check_hits "C4 中立ピルレシピ: 中立ピルの候補を拾う"                               'neu(tral)?' "$FX/pass-opaque-over-white.html" hit
+check_hits "C4 --mute ピルレシピ: 文字・縁に --mute を使う中立ピルを拾う"         '(pill|badge|chip|status)[^{]*\{' "$FX/finding-neutral-pill-mute.html" hit
+check_hits "C4 --mute ピルレシピ: --mute-on-soft・縁なしの中立ピルは拾わない"     '(pill|badge|chip|status)[^{]*\{' "$FX/pass-opaque-over-white.html" nohit
 # C13: Dark の不透明の面は枠なしの一色にしない。縁なしの一色の面（--surface-border が無い行）を候補に拾い、縁とハイライトを付けた見本は拾わない
 check_hits "C13 面レシピ: 枠なしの一色の面（カード・表・不透明モーダル・縁が --border だけの面）を拾う" 'bg-surface([^-a-z]|$)' "$FX/finding-surface-flat.html" hit
 check_hits "C13 面レシピ: 縁 --surface-border とハイライトを付けた面（ガラスのフォールバック・白い内容の上のモーダル・カード）は拾わない" 'bg-surface([^-a-z]|$)' "$FX/pass-dark-glow.html" nohit
@@ -193,6 +203,26 @@ if [[ "$c10_row" == *サイドバー（ナビ）*上のバー*ポップオーバ
     ok "C10: ナビ・上のバー・ポップオーバー・モーダル・トーストは浮かぶガラス、一覧・カード・パネルはソフトガラス（C13）、非対応と白い内容の上は #1c1c1a"
 else
     ng "C10: ガラスの対象・ガラス無しの指摘・不透明の面・非対応と白い内容の上の記述を読めない"
+fi
+# C4: 中立のステータスピルは 地 --surface-sel・文字 --mute-on-soft・--r-full・縁なし（旧「下書きだけは --mute」は無い）。guide 要約も同じ文
+c4_row=$(grep -m1 '^| C4 |' "$CRITERIA")
+neu_sentence='中立（下書き・未導入など状態色を持たない）のステータスピルは、地 `--surface-sel`・文字 `--mute-on-soft`・`--r-full`・縁なし（見本 `.pill.neu`）。状態色のピル（文字 `var(--状態)`・枠 40%・地 10%）とは別の形'
+GUIDE_MD="$DOTFILES_DIR/.claude/skills/ousiass-design-guide/references/brand-guide.md"
+if [[ "$c4_row" == *"$neu_sentence"* && "$c4_row" != *'中立の「下書き」だけは `--mute`'* ]] \
+    && grep -qF -- "$neu_sentence" "$GUIDE_MD" && ! grep -qF -- '中立の「下書き」だけは `--mute`' "$GUIDE_MD"; then
+    ok "C4・guide 要約: 中立のステータスピルは --surface-sel・--mute-on-soft・--r-full・縁なし（旧「下書きだけは --mute」は無い）"
+else
+    ng "C4・guide 要約: 中立のステータスピルの文を読めない、または旧「下書きだけは --mute」が残っている"
+fi
+# C11: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface。濃さを上げる・縁取り・スクリムは不可。白い下地の上のガラスは --ink 2.74:1
+c11_row=$(grep -m1 '^| C11 |' "$CRITERIA")
+white_sentence='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない'
+if [[ "$c11_row" == *'**浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする**'* \
+    && "$c11_row" == *'ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、で逃げるのは指摘'* && "$c11_row" == *'2.74:1'* ]] \
+    && grep -qF -- "$white_sentence" "$GUIDE_MD" && grep -qF -- '`--ink` は `#1c1c1a` の上で 17.07:1' "$GUIDE_MD"; then
+    ok "C11・guide 要約: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface（濃さを上げる・縁取り・スクリムは不可）・白い下地の上は --ink 2.74:1"
+else
+    ng "C11・guide 要約: 白い下地・写真・映像の上の浮かぶガラスは不透明の --surface、の記述を読めない"
 fi
 # C13: Dark の面は三段（浮かぶガラス・ソフトガラス・不透明）。枠なしの一色にしない。ソフトガラスは浮かぶガラスより濃く縁も弱い。不透明は文字がびっしり詰まった面だけ。行には縁を付けない・Light は変えない。
 c13_row=$(grep -m1 '^| C13 |' "$CRITERIA")
