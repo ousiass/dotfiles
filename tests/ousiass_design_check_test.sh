@@ -7,7 +7,7 @@
 #   1. .claude と .codex の「参照ファイル・テンプレート」が一致していること（SKILL.md だけは
 #      frontmatter や対話ツールの記法が違うので比べない）。片方だけ更新するドリフトを防ぐ。
 #   2. 基準の固定 SHA が guide（要約）と check（基準）で食い違わないこと。
-#   3. check-criteria.md の「機械検出のレシピ」（C8〜C11 ダーク地・面・ガラス / T6〜T8 見出し / B スクロールバー）が、
+#   3. check-criteria.md の「機械検出のレシピ」（C8〜C13 ダーク地・面・ガラス・補助文字・面の三段と縁 / T6〜T9 見出し・等幅 / B スクロールバー）が、
 #      `rg` 無しの環境（CI・macOS の既定）でも `grep -E` に読み替えて動き、
 #      tests/fixtures/ousiass-design-check/ の見本から期待どおりの「候補」を拾うこと。
 #      レシピは候補検出だけで、合否の判定ではない（判定は文脈・computed style・実動作で行う）。
@@ -61,10 +61,10 @@ else
 fi
 
 # --- 3. 検出レシピ（rg → grep -E へ機械的に読み替えて実行）---
-# check-criteria.md のコードブロックから、C8〜C11 以降（T6〜T8 / B を含む）の行だけを取り出す。
-recipes=$(awk '/^# C8〜C11/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
+# check-criteria.md のコードブロックから、C8〜C13 以降（T6〜T9 / B を含む）の行だけを取り出す。
+recipes=$(awk '/^# C8〜C13/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
 if [[ -z "$recipes" ]]; then
-    ng "check-criteria.md から C8〜C11 / T6〜T8 / B のレシピを取り出せない"
+    ng "check-criteria.md から C8〜C13 / T6〜T9 / B のレシピを取り出せない"
 fi
 
 # 目印の断片 $1 を含むレシピを、$2（ファイルまたはディレクトリ）に対して grep -E で実行し、ヒット数を返す。
@@ -72,7 +72,7 @@ run_recipe() {
     local marker="$1" target="$2" line cmd
     line=$(printf '%s\n' "$recipes" | grep -F -- "$marker" | head -1)
     [[ -n "$line" ]] || { echo "NORECIPE"; return; }
-    cmd=$(printf '%s\n' "$line" | sed -e 's/^rg -n -i /grep -rniE /' -e 's/^rg -n /grep -rnE /' -e "s|<dir>|\"$target\"|")
+    cmd=$(printf '%s\n' "$line" | sed -e 's/^rg -n -i /grep -rniE /' -e 's/^rg -n /grep -rnE /' -e 's/ | rg -v / | grep -vE /' -e "s|<dir>|\"$target\"|")
     eval "$cmd" 2>/dev/null | wc -l | tr -d ' '
 }
 
@@ -104,57 +104,242 @@ check_hits "T 見出しレシピ: H1 なし・h3 始まりを拾う"  '<h[1-6]' 
 check_hits "T 見出しレシピ: 要素セレクタの指定を拾う"  '(^|[[:space:],}>])h[1-6]' "$FX/finding-heading-tag-swapped.html" hit
 check_hits "T 見出しレシピ: 役割クラスのみの指定は要素セレクタとして拾わない" '(^|[[:space:],}>])h[1-6]' "$FX/pass-heading-no-h1-h3-start.html" nohit
 
-# --- 4. ダークの地・面・ガラス ---
-# C8〜C11: ダークの地はベタ #0e0e0e だけ。#000・#050505・グラデは地の違反、#141414 などは面の旧値、ガラスは浮いている部品だけ。
-# 純黒・グラデ・旧値・平らな面のガラスは候補として拾い、正しい見本（ベタの地・不透明の面）は拾わない。
+# --- 4. ダークの地・面・ガラス・補助文字・等幅・ページ全体のバー ---
+# C8〜C13: ダークの地は #0e0e0e のインクの上に光・フェード・粒の 5 枚。ベタ 1 色・斜めグラデ 1 枚・#000 / #050505 は地の違反、
+# #141414 などは面の旧値、ガラスはナビ・上のバー・ポップオーバー・モーダル・トースト（一覧・カードはソフトガラス、不透明は文字が詰まった面だけ）。
 check_hits "C8 純黒レシピ: ダークの地が #000 の見本を拾う"           'bg-black' "$FX/finding-dark-black.html"     hit
-check_hits "C8 純黒レシピ: ベタ #0e0e0e・不透明の面の見本は拾わない" 'bg-black' "$FX/pass-dark-solid.html"        nohit
-check_hits "C9 地レシピ: グラデの地と旧値 #141414 の面を拾う"         'linear-gradient' "$FX/finding-dark-gradient.html" hit
-check_hits "C9 地レシピ: ベタ #0e0e0e・#1c1c1a・#262624・#2a2a2a は拾わない" 'linear-gradient' "$FX/pass-dark-solid.html" nohit
+check_hits "C8 純黒レシピ: 光とガラスの正しい見本は拾わない"         'bg-black' "$FX/pass-dark-glow.html"         nohit
+check_hits "C9 地レシピ: 斜めグラデの地と旧値 #141414 の面を拾う"     'linear-gradient' "$FX/finding-dark-gradient.html" hit
+check_hits "C9 地レシピ: 光とフェードのグラデも候補に拾う（合否は地の 5 枚かを読んで決める）" 'linear-gradient' "$FX/pass-dark-glow.html" hit
+check_hits "C9 光レシピ: 5 枚の地（blur 64px・粒）を拾う"             'feTurbulence' "$FX/pass-dark-glow.html"     hit
+check_hits "C9 光レシピ: ベタ 1 色だけの地は拾わない（0 件なら光なし）" 'feTurbulence' "$FX/finding-dark-flat.html"   nohit
+check_hits "C9 光レシピ: 斜めグラデ 1 枚の地は拾わない"               'feTurbulence' "$FX/finding-dark-gradient.html" nohit
+check_hits "C9 光レシピ: z-index:-1 に隠れた光を候補に拾う"           'feTurbulence' "$FX/finding-dark-glow-behind.html" hit
 check_hits "C10 ガラスレシピ: 平らなカードのガラスを拾う"             'backdrop-filter' "$FX/finding-glass-flat.html" hit
-check_hits "C10 ガラスレシピ: ガラスの無い見本は拾わない"             'backdrop-filter' "$FX/pass-dark-solid.html"    nohit
+check_hits "C10 ガラスレシピ: ナビ・上のバーのガラスを拾う"           'backdrop-filter' "$FX/pass-dark-glow.html"     hit
+check_hits "C10 ガラスレシピ: ナビが不透明のままの見本は拾わない（0 件ならガラス無し）" 'backdrop-filter' "$FX/finding-dark-flat.html" nohit
+# C13: Dark の不透明の面は枠なしの一色にしない。縁なしの一色の面（--surface-border が無い行）を候補に拾い、縁とハイライトを付けた見本は拾わない
+check_hits "C13 面レシピ: 枠なしの一色の面（カード・表・不透明モーダル・縁が --border だけの面）を拾う" 'bg-surface([^-a-z]|$)' "$FX/finding-surface-flat.html" hit
+check_hits "C13 面レシピ: 縁 --surface-border とハイライトを付けた面（ガラスのフォールバック・白い内容の上のモーダル・カード）は拾わない" 'bg-surface([^-a-z]|$)' "$FX/pass-dark-glow.html" nohit
+check_hits "C13 面レシピ: 地だけで面の無い見本は拾わない" 'bg-surface([^-a-z]|$)' "$FX/finding-dark-black.html" nohit
+check_hits "C13 トークンレシピ: 縁とハイライトの見本を拾う" 'surface-border|surface-highlight' "$FX/pass-dark-glow.html" hit
+check_hits "C13 トークンレシピ: 縁もハイライトも無い見本は拾わない（0 件なら縁なし）" 'surface-border|surface-highlight' "$FX/finding-surface-flat.html" nohit
+# C13（三段）: ソフトガラスのトークンの定義（値を読んで判定）。浮かぶガラスの値の取り違え。一覧・カードが不透明になっていないか
+check_hits "C13 ソフトガラスのトークンレシピ: --surface-soft の定義を拾う" 'surface-soft[a-z-]*[[:space:]]*:' "$FX/pass-dark-glow.html" hit
+check_hits "C13 ソフトガラスのトークンレシピ: 浮かぶガラスと同じ値のソフトガラスの定義も候補に拾う（合否は値を読んで決める）" 'surface-soft[a-z-]*[[:space:]]*:' "$FX/finding-surface-tier.html" hit
+check_hits "C13 ソフトガラスのトークンレシピ: ソフトガラスの無い見本は拾わない（0 件ならソフトガラスなし）" 'surface-soft[a-z-]*[[:space:]]*:' "$FX/finding-surface-flat.html" nohit
+check_hits "C13 浮かぶガラスの値レシピ: 一覧・パネルに使った .42・blur(28px) を拾う" 'blur\([[:space:]]*28px' "$FX/finding-surface-tier.html" hit
+check_hits "C13 浮かぶガラスの値レシピ: 面の無い見本は拾わない" 'blur\([[:space:]]*28px' "$FX/finding-surface-flat.html" nohit
+check_hits "C13 不透明の一覧レシピ: 不透明の --surface のままの一覧・カード・パネルを拾う" '(card|list|panel|settings?)[^{]*' "$FX/finding-surface-tier.html" hit
+check_hits "C13 不透明の一覧レシピ: ソフトガラスの一覧と不透明のログ・不透明モーダル・ガラスは拾わない" '(card|list|panel|settings?)[^{]*' "$FX/pass-dark-glow.html" nohit
+check_hits "C12 候補レシピ: 選択面の上の --mute の見本を拾う"         '--mute-on-soft|accent-soft' "$FX/finding-mute-on-soft.html" hit
+check_hits "C12 候補レシピ: --mute-on-soft の見本も候補に拾う（合否は文字色を読んで決める）" '--mute-on-soft|accent-soft' "$FX/pass-dark-glow.html" hit
+check_hits "T9 等幅レシピ: 12px の等幅（CSS・text-xs）を拾う"          'text-xs[^"]*font-mono' "$FX/finding-mono-12.html" hit
+check_hits "T9 等幅レシピ: 14px の等幅と 12px の注記は拾わない"        'text-xs[^"]*font-mono' "$FX/pass-mono-14.html"    nohit
+check_hits "B7 ページ全体レシピ: :root にも書いた見本を拾う"           '(:root|html)[^{}]*(::-webkit-scrollbar' "$FX/pass-scrollbar-canonical.html" hit
+check_hits "B7 ページ全体レシピ: 子孫だけに書いた見本は拾わない（0 件なら :root に無い）" '(:root|html)[^{}]*(::-webkit-scrollbar' "$FX/finding-scrollbar-no-root.html" nohit
+
+# 見本の中身: 光あり・ガラスのナビ・不透明の面・選択面の上の --mute-on-soft
+if grep -qF 'filter:blur(64px)' "$FX/pass-dark-glow.html" && grep -qF 'pointer-events:none' "$FX/pass-dark-glow.html" \
+    && ! grep -qE 'z-index:[[:space:]]*-1' "$FX/pass-dark-glow.html" \
+    && grep -qF '.row[aria-selected=true] small{color:var(--mute-on-soft)}' "$FX/pass-dark-glow.html"; then
+    ok "見本 pass-dark-glow: 光（blur 64px）・pointer-events:none・z-index:-1 なし・選択面の上は --mute-on-soft"
+else
+    ng "見本 pass-dark-glow が地の 5 枚・選択面の補助文字の指定を満たしていない"
+fi
+# 見本の中身: 一覧カードは中身の高さに縮め（stretch・bottom・固定高さなし）、通常行の補助文字は --mute、トーストはカードの外
+if grep -qF 'align-self:start;height:auto' "$FX/pass-dark-glow.html" \
+    && grep -qF '.row small{color:var(--mute)}' "$FX/pass-dark-glow.html" \
+    && grep -qF '.toast{position:fixed;left:50%;bottom:28px' "$FX/pass-dark-glow.html" \
+    && grep -qF '</div><pre class="log">' "$FX/pass-dark-glow.html" \
+    && grep -qE '^<div class="toast glass"' "$FX/pass-dark-glow.html"; then
+    ok "見本 pass-dark-glow: 一覧カードは中身の高さ・通常行の補助文字は --mute・トーストはカードの外（画面の下中央の地の上）"
+else
+    ng "見本 pass-dark-glow の一覧カード（height:auto）・補助文字・トーストの置き場所が指定どおりでない"
+fi
+if ! grep -qF -- '--mute-on-soft' "$FX/finding-mute-on-soft.html"; then
+    ok "見本 finding-mute-on-soft: 選択面の上が --mute のままで --mute-on-soft を使っていない"
+else
+    ng "見本 finding-mute-on-soft が --mute-on-soft を使っている"
+fi
 
 guide_md="$DOTFILES_DIR/.claude/skills/ousiass-design-guide/references/brand-guide.md"
-# 斜めグラデを正とする記述（旧: 165deg のグラデ）が guide / criteria に残っていないこと。
-if grep -qE 'linear-gradient\(165deg|ほぼ無彩色のグラデにする|グラデ（上の C8）にする' "$guide_md" "$CRITERIA"; then
-    ng "guide / criteria に、ダークの地を斜めグラデにする記述が残っている"
+# ベタ 1 色の地・斜めグラデ 1 枚の地を正とする記述（旧: 地はベタ #0e0e0e・グラデなし）が guide に残っていないこと。
+if grep -qE 'ページ背景はベタの|Dark はベタ。グラデーションにしない|面はすべて\*\*不透明\*\*' "$guide_md" "$CRITERIA"; then
+    ng "guide / criteria に、ダークの地をベタ 1 色・面をすべて不透明とする旧記述が残っている"
 else
-    ok "guide / criteria に、ダークの地を斜めグラデにする記述が無い"
+    ok "guide / criteria に、ダークの地をベタ 1 色・面をすべて不透明とする旧記述が無い"
 fi
-# C9 はベタの #0e0e0e を正とし、#000・#050505・グラデを違反にする。
+# C9: 光の 5 枚を正とし、地がベタ 1 色・斜めグラデ 1 枚・#000 / #050505 を違反にする。
 c9_row=$(grep -m1 '^| C9 |' "$CRITERIA")
-if [[ "$c9_row" == *'ベタの `#0e0e0e`'* && "$c9_row" == *'`#000`'* && "$c9_row" == *'`#050505`'* && "$c9_row" == *グラデーション* ]]; then
-    ok "C9: ダークの地はベタ #0e0e0e、#000・#050505・グラデを違反にしている"
+if [[ "$c9_row" == *'`#0e0e0e`'* && "$c9_row" == *'5 枚'* && "$c9_row" == *'ベタ 1 色だけ（光がない）'* && "$c9_row" == *斜めグラデ* \
+    && "$c9_row" == *'`#000`'* && "$c9_row" == *'`#050505`'* && "$c9_row" == *'`z-index: -1`'* ]]; then
+    ok "C9: 光 5 枚を正とし、ベタ 1 色・斜めグラデ 1 枚・#000 / #050505・z-index:-1 を違反にしている"
 else
-    ng "C9: ベタ #0e0e0e を正とし #000 / #050505 / グラデを違反とする行を読めない"
+    ng "C9: 光 5 枚を正とし、ベタ 1 色・斜めグラデ 1 枚・#000 / #050505 を違反とする行を読めない"
 fi
-# C8: サイドバーも不透明の --surface。面の旧値（#141414 など）は違反。
+# C8: 面は不透明の --surface、ホバー #262624・選択 #2a2a2a、旧値 #141414 は違反。光が見える余白も見る。
 c8_row=$(grep -m1 '^| C8 |' "$CRITERIA")
-if [[ "$c8_row" == *サイドバー*'`--surface`'*'`#1c1c1a`'* && "$c8_row" == *'`#262624`'* && "$c8_row" == *'`#2a2a2a`'* && "$c8_row" == *'`#141414`'* ]]; then
-    ok "C8: 面は #1c1c1a・行ホバー #262624・選択中 #2a2a2a、旧値 #141414 は違反"
+if [[ "$c8_row" == *'`--surface`'*'`#1c1c1a`'* && "$c8_row" == *'`#262624`'* && "$c8_row" == *'`#2a2a2a`'* && "$c8_row" == *'`#141414`'* \
+    && "$c8_row" == *光が見える* ]]; then
+    ok "C8: 面は #1c1c1a・行ホバー #262624・選択中 #2a2a2a、旧値 #141414 は違反、光が見える余白を要求"
 else
-    ng "C8: 不透明の面の値（#1c1c1a / #262624 / #2a2a2a）と旧値の違反を読めない"
+    ng "C8: 不透明の面の値（#1c1c1a / #262624 / #2a2a2a）・旧値の違反・光が見える余白を読めない"
 fi
-# C10: ガラスは浮いている部品だけ。平らな面は不透明、非対応環境は #1c1c1a。
+# C10: ナビ・上のバー・ポップオーバー・モーダル・トーストはガラス。一覧・カード・パネルはソフトガラス（C13）。非対応と白い内容の上は #1c1c1a。
 c10_row=$(grep -m1 '^| C10 |' "$CRITERIA")
-if [[ "$c10_row" == *モーダル・ポップオーバー・ドロップダウン・トースト* && "$c10_row" == *平らな面* && "$c10_row" == *'`#1c1c1a` に落とす'* ]]; then
-    ok "C10: ガラスは浮いている部品だけ、平らな面は不透明、非対応環境は #1c1c1a"
+if [[ "$c10_row" == *サイドバー（ナビ）*上のバー*ポップオーバー*モーダル*トースト* && "$c10_row" == *ガラスが無い* \
+    && "$c10_row" == *'一覧・カード・設定のパネルなど普通の内容の面は、この浮かぶガラスの値にせずソフトガラス'* && "$c10_row" == *白い内容* && "$c10_row" == *'`backdrop-filter` が無い環境'* ]]; then
+    ok "C10: ナビ・上のバー・ポップオーバー・モーダル・トーストは浮かぶガラス、一覧・カード・パネルはソフトガラス（C13）、非対応と白い内容の上は #1c1c1a"
 else
-    ng "C10: 浮いている部品だけ・平らな面は不透明・非対応環境は #1c1c1a の記述を読めない"
+    ng "C10: ガラスの対象・ガラス無しの指摘・不透明の面・非対応と白い内容の上の記述を読めない"
 fi
-# guide: --bone Dark はベタ #0e0e0e、面と選択の値、補助文字の指定。
-if grep -qF '| `--bone` | `#f5f5f4` | `#0e0e0e` |' "$guide_md" \
+# C13: Dark の面は三段（浮かぶガラス・ソフトガラス・不透明）。枠なしの一色にしない。ソフトガラスは浮かぶガラスより濃く縁も弱い。不透明は文字がびっしり詰まった面だけ。行には縁を付けない・Light は変えない。
+c13_row=$(grep -m1 '^| C13 |' "$CRITERIA")
+if [[ "$c13_row" == *三段*枠なしの一色にしない* && "$c13_row" == *'`--surface-soft` = `rgba(20, 20, 18, .55)`'* && "$c13_row" == *'`backdrop-filter: blur(20px) saturate(1.4)`'* \
+    && "$c13_row" == *'`--surface-soft-border` = `rgba(255, 255, 255, .10)`'* && "$c13_row" == *'`--surface-soft-highlight` = `rgba(255, 255, 255, .05)`'* \
+    && "$c13_row" == *'`@supports not (backdrop-filter: …)` で `#1c1c1a` に `--surface-border` と `--surface-highlight`'* \
+    && "$c13_row" == *'浮かぶガラスより濃く、縁も弱くする'* && "$c13_row" == *'不透明を使うのは文字がびっしり詰まった面だけ'* \
+    && "$c13_row" == *'`--surface-border` = `rgba(255, 255, 255, .08)`'* && "$c13_row" == *'`--surface-highlight` = `rgba(255, 255, 255, .04)`'* \
+    && "$c13_row" == *'inset 0 1px 0 var(--surface-highlight)'* && "$c13_row" == *白い中身の上のモーダル* \
+    && "$c13_row" == *行*'`#262624`'*'`#2a2a2a`'*縁を付けず* && "$c13_row" != *'`rgba(255, 255, 255, .07)`'* && "$c13_row" == *'ソフトガラスは地と同じか少し暗い色味にし'* && "$c13_row" == *'落ち影は浮かぶガラスだけ'* \
+    && "$c13_row" == *'`--ink` 7:1 以上・`--mute` 4.5:1 以上'* && "$c13_row" == *'Light は変えない'* ]]; then
+    ok "C13: Dark の面は三段（ソフトガラス .55・縁 .10・ハイライト .05／不透明 .08・.04）・ソフトガラスは浮かぶガラスより濃く縁も弱い・不透明は文字が詰まった面だけ・行には付けない・Light は変えない"
+else
+    ng "C13: Dark の面の三段（ソフトガラス・不透明・縁とハイライト・コントラスト）の行を読めない"
+fi
+# 見本: 通る例は一覧がソフトガラス（浮かぶガラスより濃く縁も弱い）・フォールバックは #1c1c1a に縁とハイライト・ログと不透明モーダルは不透明で縁 .08・行に border が無い。
+# 捕まる例は --surface-border を持たない（flat）／ソフトガラスが浮かぶガラスと同じ値で一覧が不透明（tier）
+if grep -qF -- '--surface-border:rgba(255,255,255,.08);--surface-highlight:rgba(255,255,255,.04);--surface-soft:rgba(20,20,18,.55);--surface-soft-border:rgba(255,255,255,.10);--surface-soft-highlight:rgba(255,255,255,.05)' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.soft\{background:#1c1c1a;border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)\}' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.soft\{background:var\(--surface-soft\);backdrop-filter:blur\(20px\) saturate\(1\.4\);-webkit-backdrop-filter:blur\(20px\) saturate\(1\.4\);border:1px solid var\(--surface-soft-border\);box-shadow:inset 0 1px 0 var\(--surface-soft-highlight\)\}' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.log\{[^}]*background:var\(--surface\);border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)' "$FX/pass-dark-glow.html" \
+    && grep -qE '^\.modal-on-white\{background:#1c1c1a;border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)\}' "$FX/pass-dark-glow.html" \
+    && grep -qF '<div class="card soft">' "$FX/pass-dark-glow.html" \
+    && ! grep -qE '^\.row[^{]*\{[^}]*[;{ ]border(-(top|right|bottom|left|width|style|color))?:' "$FX/pass-dark-glow.html" \
+    && ! grep -qF -- '--surface-border' "$FX/finding-surface-flat.html" \
+    && grep -qF -- '--surface-soft:rgba(20,20,18,.42);--surface-soft-border:rgba(255,255,255,.18)' "$FX/finding-surface-tier.html" \
+    && grep -qE '^\.card\{[^}]*background:var\(--surface\);border:1px solid var\(--surface-border\)' "$FX/finding-surface-tier.html"; then
+    ok "見本 pass-dark-glow: 一覧はソフトガラス・ログと不透明モーダルは不透明（縁 .08・ハイライト .04）・行には縁なし／finding-surface-flat: 縁のトークンなし／finding-surface-tier: ソフトガラスが浮かぶガラスと同じ値・一覧が不透明"
+else
+    ng "見本 pass-dark-glow のソフトガラス・不透明の縁、または finding-surface-flat・finding-surface-tier の捕まえる例が指定どおりでない"
+fi
+# C12 / T9 / B7 / S3 の行
+c12_row=$(grep -m1 '^| C12 |' "$CRITERIA")
+if [[ "$c12_row" == *'`--mute-on-soft`'* && "$c12_row" == *'color-mix(in srgb, var(--mute) 85%, var(--ink))'* && "$c12_row" == *'`#5c5c5e`'* && "$c12_row" == *'`#9c9c9f`'* ]]; then
+    ok "C12: --accent-soft・行ホバー上の補助文字は --mute-on-soft（85% の color-mix、Light #5c5c5e / Dark #9c9c9f）"
+else
+    ng "C12: --mute-on-soft の定義と値を読めない"
+fi
+t9_row=$(grep -m1 '^| T9 |' "$CRITERIA")
+if [[ "$t9_row" == *等幅* && "$t9_row" == *'`sm` 14px'* && "$t9_row" == *'`xs` 12px は注記・バッジ・補助'* ]]; then
+    ok "T9: 等幅の主コンテンツは 14px 以上、12px は注記・バッジ・補助だけ"
+else
+    ng "T9: 等幅の主コンテンツの最小 14px を読めない"
+fi
+b7_row=$(grep -m1 '^| B7 |' "$CRITERIA")
+if [[ "$b7_row" == *'`:root`'* && "$b7_row" == *両方に同じ指定* && "$b7_row" == *継承されない* ]]; then
+    ok "B7: ページ全体のバーは :root と子孫の両方に同じ指定（scrollbar-width は継承されない）"
+else
+    ng "B7: :root と子孫の両方に同じ指定を求める行を読めない"
+fi
+s3_row=$(grep -m1 '^| S3 |' "$CRITERIA")
+if [[ "$s3_row" == *'Light `0 1px 2px rgb(0 0 0 / 6%)`'* && "$s3_row" == *'Dark `0 1px 2px rgb(0 0 0 / 40%)`'* && "$s3_row" == *ガラスの*box-shadow* ]]; then
+    ok "S3: --shadow-modal は Light 6%・Dark 40%、ガラスの面はガラスの影"
+else
+    ng "S3: --shadow-modal の Light / Dark の値とガラスの影の扱いを読めない"
+fi
+# guide: --page / --bone / --surface / 行ホバー / 選択中の値、補助文字、行の選択肢、等幅、ページ全体のバー、影。
+if grep -qF '| `--page` | （なし。Light は `--bone`） | `#0e0e0e` |' "$guide_md" \
+    && grep -qF '| `--bone` | `#f5f5f4` | `#141413` |' "$guide_md" \
     && grep -qF '| `--surface` | `#ffffff` | `#1c1c1a` |' "$guide_md" \
     && grep -qF '| `--row-hover` | （変更なし） | `#262624` |' "$guide_md" \
     && grep -qF '`--accent-soft` ダーク `#2a2a2a`' "$guide_md"; then
-    ok "guide: --bone Dark #0e0e0e・--surface #1c1c1a・--row-hover #262624・選択中 #2a2a2a"
+    ok "guide: --page #0e0e0e・--bone Dark #141413・--surface #1c1c1a・--row-hover #262624・選択中 #2a2a2a"
 else
     ng "guide: ダークの地・面・行ホバー・選択中の値が表と一致しない"
 fi
-if grep -qF 'Dark の `--row-hover` `#262624` の上の補助文字は `--mute-on-soft` にする' "$guide_md"; then
-    ok "guide: --row-hover の上の補助文字は --mute-on-soft"
+if grep -qF 'opacity: .18;' "$guide_md" && grep -qF 'opacity: .10;' "$guide_md" && grep -qF 'filter: blur(64px)' "$guide_md" \
+    && grep -qF 'opacity: .13; background-size: 160px 160px;' "$guide_md" \
+    && grep -qF '`z-index: -1` にして body / html の背景の裏に隠れる形にしない' "$guide_md" \
+    && grep -qF '光が見える端の余白かすき間を残す' "$guide_md"; then
+    ok "guide: 地の 5 枚（光 .18 / .10・blur 64px・粒 .13）・z-index:-1 にしない・光が見える余白"
 else
-    ng "guide: --row-hover の上の補助文字の指定が無い"
+    ng "guide: 地の 5 枚の値・z-index・光が見える余白の記述が無い"
+fi
+if grep -qF '白い内容（PDF・ドキュメント・淡いプレビュー）の上に開くモーダルは、ガラスにせず不透明の `#1c1c1a`' "$guide_md" \
+    && grep -qF 'ナビと上のバーにはガラスを使う' "$guide_md"; then
+    ok "guide: ナビ・上のバーはガラス、白い内容の上のモーダルは不透明 #1c1c1a"
+else
+    ng "guide: ナビ・上のバーのガラスと白い内容の上のモーダルの記述が無い"
+fi
+if grep -qF '`--accent-soft`（ホバー・選択）の上、Dark の `--row-hover` `#262624` の上の補助文字は `--ink` か `--mute-on-soft` にする' "$guide_md" \
+    && grep -qF 'color-mix(in srgb, var(--mute) 85%, var(--ink))' "$guide_md"; then
+    ok "guide: --accent-soft・--row-hover の上の補助文字は --mute-on-soft"
+else
+    ng "guide: --accent-soft・--row-hover の上の補助文字の指定が無い"
+fi
+if grep -qF 'ホバーは `--row-hover`、選択中は `--accent-soft`' "$guide_md" \
+    && grep -qF '二次ボタン・ドロップダウン項目など単体コントロールのホバーは、今までどおり `--accent-soft`' "$guide_md" \
+    && grep -qF 'Light の `--row-hover` の値は変えない' "$guide_md"; then
+    ok "guide: 行の選択肢はホバー --row-hover・選択 --accent-soft、単体コントロールは --accent-soft、Light の --row-hover は不変"
+else
+    ng "guide: 行の選択肢のホバー / 選択の使い分けの記述が無い"
+fi
+if grep -qF '等幅（JetBrains Mono）の主コンテンツ' "$guide_md" && grep -qF '最小サイズは `sm` 14px' "$guide_md"; then
+    ok "guide: 等幅の主コンテンツの最小は 14px"
+else
+    ng "guide: 等幅の主コンテンツの最小 14px の記述が無い"
+fi
+if grep -qF '`:root` と子孫（`.scroll` や `*`）の**両方に同じ指定**を書く' "$guide_md" && grep -qF ':root, .scroll { scrollbar-width: thin;' "$guide_md"; then
+    ok "guide: §10 はページ全体のバーも対象で、:root と子孫の両方に同じ指定"
+else
+    ng "guide: §10 のページ全体のバー（:root と子孫の両方）の記述が無い"
+fi
+if grep -qF 'Light `0 1px 2px rgb(0 0 0 / 6%)`、Dark `0 1px 2px rgb(0 0 0 / 40%)`' "$guide_md"; then
+    ok "guide: --shadow-modal は Light 6%・Dark 40%"
+else
+    ng "guide: --shadow-modal の Light / Dark の値が無い"
+fi
+
+if grep -qF '| `--surface-border` | （なし。Light は枠なし） | `rgba(255, 255, 255, .08)` |' "$guide_md" \
+    && grep -qF '| `--surface-highlight` | （なし。Light は変更なし） | `rgba(255, 255, 255, .04)` |' "$guide_md" \
+    && grep -qF '| `--surface-soft` | （なし。Light は変更なし） | `rgba(20, 20, 18, .55)` |' "$guide_md" \
+    && grep -qF '| `--surface-soft-border` | （なし） | `rgba(255, 255, 255, .10)` |' "$guide_md" \
+    && grep -qF '| `--surface-soft-highlight` | （なし） | `rgba(255, 255, 255, .05)` |' "$guide_md" \
+    && grep -qF -- '- Dark の面は**三段**: (1) 浮かぶガラス' "$guide_md" \
+    && grep -qF '**Dark は、枠なしの一色の面を使わない。**' "$guide_md" \
+    && grep -qF '`border: 1px solid var(--surface-border)`' "$guide_md" \
+    && grep -qF '`box-shadow: inset 0 1px 0 var(--surface-highlight)`' "$guide_md" \
+    && grep -qF 'ガラスの縁（`rgba(255, 255, 255, 0.18)`）より弱く、ガラスのほうが手前に見える差を残す' "$guide_md" \
+    && grep -qF '行には縁を付けない。行のホバー `#262624`・選択 `#2a2a2a` は値も変えない' "$guide_md" \
+    && grep -qF 'この不透明のモーダルにも縁 `--surface-border` とハイライト `--surface-highlight` を付ける' "$guide_md" \
+    && grep -qF '### ソフトガラスと不透明（Dark の普通の内容の面）' "$guide_md" \
+    && grep -qF 'backdrop-filter: blur(20px) saturate(1.4);' "$guide_md" \
+    && grep -qF '浮かぶガラスより濃く、縁も弱い（塗り `.55` は `.42` より濃く、縁 `.10` は `.18` より、ハイライト `.05` は `.28` より弱い）。影（`box-shadow` の落ち影）は浮かぶガラスだけで、ソフトガラスには付けない' "$guide_md" \
+    && grep -qF '一覧・カード・パネルを不透明にしない' "$guide_md" \
+    && grep -qF '`@supports not (backdrop-filter: blur(1px))` で `#1c1c1a` に `--surface-border` と `--surface-highlight` を付けた形に落とす' "$guide_md"; then
+    ok "guide: Dark の面は三段（ソフトガラス .55・縁 .10・ハイライト .05・影なし／不透明 .08・.04）、枠なしの一色にしない・行には付けない・不透明は文字が詰まった面だけ"
+else
+    ng "guide: Dark の面の三段（ソフトガラス・不透明・縁とハイライト）の記述が表・本文に無い"
+fi
+
+# ソフトガラス上の文字のコントラスト: 地の光のいちばん明るいところ（右上の光の中心 #212121）に rgba(20, 20, 18, .55) を重ねた合成後の背景色で測る。選択行は #2a2a2a の上の --mute-on-soft（--mute 85% + --ink 15% = #9c9c9f）。
+# 書いてある合成色・比が計算と一致し、--ink 7:1 以上・--mute 4.5:1 以上を満たすこと（足りなければ濃さを上げる）
+soft_contrast=$(awk 'function lin(v){v/=255; return v<=0.03928 ? v/12.92 : ((v+0.055)/1.055)^2.4}
+    function lum(r,g,b){return 0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b)}
+    function cr(a,b){if(a<b){t=a;a=b;b=t} return (a+0.05)/(b+0.05)}
+    function comp(fg,bg,al){return int(al*fg+(1-al)*bg+0.5)}
+    BEGIN{al=0.55; r=comp(20,33,al); g=comp(20,33,al); b=comp(18,33,al); l=lum(r,g,b)
+      printf "#%02x%02x%02x %.2f %.2f %.2f\n", r,g,b, cr(lum(255,255,255),l), cr(lum(139,139,142),l), cr(lum(156,156,159),lum(42,42,42))}')
+if [[ "$soft_contrast" == "#1a1a19 17.42 5.13 5.24" ]] \
+    && grep -qF '`#1a1a19` で、`--ink` 17.42:1・`--mute` 5.13:1' "$guide_md" \
+    && grep -qF '`--mute-on-soft` `#9c9c9f` は 5.24:1' "$guide_md" \
+    && grep -qF '`--ink` 7:1 以上・`--mute` 4.5:1 以上' "$guide_md" \
+    && awk -v c="$soft_contrast" 'BEGIN{split(c,a," "); exit !(a[2]>=7 && a[3]>=4.5 && a[4]>=4.5)}'; then
+    ok "guide: ソフトガラス .55 の上のコントラスト（光の中心 #212121 の合成後 #1a1a19 で --ink 17.42:1 ≥ 7・--mute 5.13:1 ≥ 4.5・選択行 #2a2a2a の上の --mute-on-soft 5.24:1 ≥ 4.5）が計算と一致"
+else
+    ng "guide: ソフトガラス上のコントラスト（計算: ${soft_contrast}）が guide の記述と一致しない、または --ink 7:1・--mute 4.5:1 に届かない"
 fi
 
 if [[ $fail -ne 0 ]]; then

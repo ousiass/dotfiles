@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja" data-theme="dark"><head><meta charset="utf-8"><style>
+:root{--page:#0e0e0e;--surface:#1c1c1a;--surface-border:rgba(255,255,255,.08);--surface-highlight:rgba(255,255,255,.04);--surface-soft:rgba(20,20,18,.55);--surface-soft-border:rgba(255,255,255,.10);--surface-soft-highlight:rgba(255,255,255,.05);--row-hover:#262624;--accent-soft:#2a2a2a;--mute:#8b8b8e;--ink:#fff;--mute-on-soft:color-mix(in srgb,var(--mute) 85%,var(--ink))}
+/* 地: インク #0e0e0e の上に 5 枚（動きなし・pointer-events:none・内容より下。body の背景の裏に隠さない） */
+body{background:var(--page);color:var(--ink);margin:0}
+.bg{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.bg .glow-tr{position:absolute;top:-33%;right:-25%;width:120vh;height:120vh;border-radius:50%;filter:blur(64px);opacity:.18;background:radial-gradient(circle at center,rgba(245,245,244,.45),transparent 60%)}
+.bg .glow-bl{position:absolute;bottom:-33%;left:-25%;width:100vh;height:100vh;border-radius:50%;filter:blur(64px);opacity:.10;background:radial-gradient(circle at center,rgba(245,245,244,.4),transparent 65%)}
+.bg .fade-top{position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(to bottom,rgba(14,14,14,.85),transparent)}
+.bg .fade-bottom{position:absolute;left:0;right:0;bottom:0;height:48px;background:linear-gradient(to top,rgba(14,14,14,.9),transparent)}
+.bg .grain{position:absolute;inset:0;mix-blend-mode:overlay;opacity:.13;background-size:160px 160px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.7 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.shell{position:relative;display:grid;grid-template-columns:240px 1fr;gap:16px;padding:16px}
+@media(max-width:640px){.shell{grid-template-columns:minmax(0,1fr)}.shell nav{min-height:56px}}
+/* ガラス: ナビ・上のバー・ポップオーバー・モーダル・トースト。非対応は不透明 #1c1c1a に、不透明の面と同じ縁とハイライト */
+.glass{background:#1c1c1a;border:1px solid var(--surface-border);box-shadow:inset 0 1px 0 var(--surface-highlight)}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+.glass{background:rgba(20,20,18,.42);backdrop-filter:blur(28px) saturate(1.7);-webkit-backdrop-filter:blur(28px) saturate(1.7);border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 12px 32px rgba(0,0,0,.35)}}
+/* 白い内容の上のモーダルはガラスにしない（不透明のまま縁とハイライトを付ける） */
+.modal-on-white{background:#1c1c1a;border:1px solid var(--surface-border);box-shadow:inset 0 1px 0 var(--surface-highlight)}
+/* Dark の面は三段。ナビ・上のバー・トーストは上の浮かぶガラス（.42・縁 .18）。
+   一覧・カード・設定のパネルはソフトガラス（--surface-soft rgba(20,20,18,.55)・影なし・blur(20px) saturate(1.4)・縁 .10・ハイライト .05）で、浮かぶガラスより濃く縁も弱い。非対応は #1c1c1a に --surface-border と --surface-highlight。
+   不透明（#1c1c1a・縁 .08・ハイライト .04）は文字がびっしり詰まったログ・ターミナル・コードだけ。
+   カードは中身の高さに縮め（height:auto・align-self:start。上下 padding は据え置き）、下の地の光を見せる。行には縁を付けない。
+   ホバー #262624・選択 #2a2a2a（ソフトガラスの上でも値は同じ）・選択上の補助文字は --mute-on-soft（通常行の補助文字は --mute） */
+main{align-self:start}
+.card{align-self:start;height:auto;max-width:520px;margin-top:16px;padding:20px 18px}
+.soft{background:#1c1c1a;border:1px solid var(--surface-border);box-shadow:inset 0 1px 0 var(--surface-highlight)}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+.soft{background:var(--surface-soft);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);border:1px solid var(--surface-soft-border);box-shadow:inset 0 1px 0 var(--surface-soft-highlight)}}
+.log{max-width:520px;margin-top:16px;padding:12px 16px;border-radius:16px;background:var(--surface);border:1px solid var(--surface-border);box-shadow:inset 0 1px 0 var(--surface-highlight);font-family:"JetBrains Mono",monospace;font-size:14px;line-height:1.6}
+.card h3{margin:0 0 8px;font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 12px;border-radius:8px}
+.row small{color:var(--mute)}
+.row:hover{background:var(--row-hover)}
+.row[aria-selected=true]{background:var(--accent-soft)}
+.row[aria-selected=true] small{color:var(--mute-on-soft)}
+/* トーストはカードの中に置かず、画面の下中央の地の上に置くガラス */
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);height:40px;padding:0 18px;display:inline-flex;align-items:center;border-radius:999px;white-space:nowrap}
+</style></head><body>
+<div class="bg" aria-hidden="true"><div class="glow-tr"></div><div class="glow-bl"></div><div class="fade-top"></div><div class="fade-bottom"></div><div class="grain"></div></div>
+<div class="shell">
+<nav class="glass">ナビ</nav>
+<main><header class="glass">上のバー</header>
+<div class="card soft"><h3>プロジェクト</h3><div class="row">ブランドガイド<small>完了</small></div><div class="row" aria-selected="true">サイト改修<small>保留</small></div><div class="row">請求処理<small>下書き</small></div></div><pre class="log">$ make test
+PASS 322 / FAIL 0</pre></main>
+</div>
+<div class="toast glass" role="status">保存しました</div>
+</body></html>

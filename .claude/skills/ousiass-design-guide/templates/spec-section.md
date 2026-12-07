@@ -18,7 +18,7 @@
 
 | 区分 | 使うトークン | 使いどころ |
 |---|---|---|
-| 色（コア） | `--ink` `--bone` `--mute` `--surface` `--border` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`、主操作は `--accent`> |
+| 色（コア） | `--ink` `--bone` `--page`（Dark の地）`--mute` `--mute-on-soft` `--surface` `--row-hover` `--border` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`、主操作は `--accent`> |
 | フォーカス | `--focus` | フォーカスリング、フォームの focus のみ |
 | 状態色 | `--success` `--warning` `--danger` `--info` | <例: インラインアラート、ステータスピル> |
 | タイポ | サイズ `xs`〜`3xl` / Regular・SemiBold | <例: 本文 `base`。見出しのサイズは下の「見出し」表で役割ごとに決める。SemiBold は見出しとボタンのみ> |

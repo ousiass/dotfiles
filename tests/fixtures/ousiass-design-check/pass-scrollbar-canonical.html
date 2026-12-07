@@ -6,10 +6,10 @@
 /* 正本 5d816f8 tokens-preview.html#scrollbar と同じ指定（縦横両方向・優先関係・forced-colors 限定） */
 :root{--sb-size:8px;--sb-thumb:var(--mute);--sb-thumb-hover:color-mix(in srgb,var(--ink) 35%,var(--mute));--sb-thumb-active:color-mix(in srgb,var(--ink) 65%,var(--mute))}
 @media (forced-colors:none){
-.sb{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
+:root,.sb{scrollbar-width:thin;scrollbar-color:var(--sb-thumb) transparent}
 @supports selector(::-webkit-scrollbar){
-.sb{scrollbar-width:auto;scrollbar-color:auto}
-.sb::-webkit-scrollbar{width:var(--sb-size);height:var(--sb-size)}
+:root,.sb{scrollbar-width:auto;scrollbar-color:auto}
+:root::-webkit-scrollbar,.sb::-webkit-scrollbar{width:var(--sb-size);height:var(--sb-size)}
 .sb::-webkit-scrollbar-track,.sb::-webkit-scrollbar-corner{background:transparent}
 .sb::-webkit-scrollbar-button{display:none;width:0;height:0}
 .sb::-webkit-scrollbar-thumb{background:var(--sb-thumb);border-radius:999px}
