@@ -4,11 +4,11 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `cfee15d`（フル SHA `cfee15d78dd7db550dfe6f41ec50d74b8cd698f6`。cfee15d は brand-guide PR #103 の head で、親は ff36156（PR #102 のマージコミット）。#103 のマージ後に、マージコミットの SHA へ上げ直す）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値 PR #103 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）。
+- 要約の取り込み時点: `2aa23ad`（フル SHA `2aa23ad52c9fb664c6ff5857312e26aa055a6726`。2aa23ad は brand-guide PR #103 の head で、親は cfee15d（#103 の一つ前の head。その下が ff36156 = PR #102 のマージコミット）。#103 のマージ後に、マージコミットの SHA へ上げ直す）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値 PR #103 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）。
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
-  - ソース: https://github.com/ousiassllc/brand-guide/blob/cfee15d78dd7db550dfe6f41ec50d74b8cd698f6/index.html ・ `.../tokens-preview.html`（同じ SHA）
+  - ソース: https://github.com/ousiassllc/brand-guide/blob/2aa23ad52c9fb664c6ff5857312e26aa055a6726/index.html ・ `.../tokens-preview.html`（同じ SHA）
 - ガイドの README は「下書き」と表記している。値の確定状況はページ上の表記が正
 
 全プロダクト共通。ライト / ダークの両方が必須。UI はほぼ無彩色で、静かで余白の多い画面を基本にする。
