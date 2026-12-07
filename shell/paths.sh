@@ -28,4 +28,15 @@ do
     fi
 done
 unset _p
+
+# fnm の既定の Node を PATH の末尾に足す（paths.fish と同じ）。fnm env は対話シェルでしか
+# 走らないので、git フックや非対話の bash でも node が見つかるようにする。
+_fnm_default="$HOME/.local/share/fnm/aliases/default/bin"
+if [ -d "$_fnm_default" ]; then
+    case ":$PATH:" in
+        *":$_fnm_default:"*) ;;
+        *) PATH="$PATH:$_fnm_default" ;;
+    esac
+fi
+unset _fnm_default
 export PATH
