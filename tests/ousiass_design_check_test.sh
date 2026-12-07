@@ -196,21 +196,21 @@ else
 fi
 # C13: Dark の面は三段（浮かぶガラス・ソフトガラス・不透明）。枠なしの一色にしない。ソフトガラスは浮かぶガラスより濃く縁も弱い。不透明は文字がびっしり詰まった面だけ。行には縁を付けない・Light は変えない。
 c13_row=$(grep -m1 '^| C13 |' "$CRITERIA")
-if [[ "$c13_row" == *三段*枠なしの一色にしない* && "$c13_row" == *'`--surface-soft` = `rgba(28, 28, 26, .62)`'* && "$c13_row" == *'`backdrop-filter: blur(20px) saturate(1.4)`'* \
+if [[ "$c13_row" == *三段*枠なしの一色にしない* && "$c13_row" == *'`--surface-soft` = `rgba(20, 20, 18, .55)`'* && "$c13_row" == *'`backdrop-filter: blur(20px) saturate(1.4)`'* \
     && "$c13_row" == *'`--surface-soft-border` = `rgba(255, 255, 255, .10)`'* && "$c13_row" == *'`--surface-soft-highlight` = `rgba(255, 255, 255, .05)`'* \
     && "$c13_row" == *'`@supports not (backdrop-filter: …)` で `#1c1c1a` に `--surface-border` と `--surface-highlight`'* \
-    && "$c13_row" == *'ソフトガラスは浮かぶガラスより濃く、縁も弱くする'* && "$c13_row" == *'不透明を使うのは文字がびっしり詰まった面だけ'* \
+    && "$c13_row" == *'浮かぶガラスより濃く、縁も弱くする'* && "$c13_row" == *'不透明を使うのは文字がびっしり詰まった面だけ'* \
     && "$c13_row" == *'`--surface-border` = `rgba(255, 255, 255, .08)`'* && "$c13_row" == *'`--surface-highlight` = `rgba(255, 255, 255, .04)`'* \
     && "$c13_row" == *'inset 0 1px 0 var(--surface-highlight)'* && "$c13_row" == *白い中身の上のモーダル* \
-    && "$c13_row" == *行*'`#262624`'*'`#2a2a2a`'*縁を付けず* && "$c13_row" == *'ホバー `rgba(255, 255, 255, .07)`・選択 `rgba(255, 255, 255, .09)`'* \
+    && "$c13_row" == *行*'`#262624`'*'`#2a2a2a`'*縁を付けず* && "$c13_row" != *'`rgba(255, 255, 255, .07)`'* && "$c13_row" == *'ソフトガラスは地と同じか少し暗い色味にし'* && "$c13_row" == *'落ち影は浮かぶガラスだけ'* \
     && "$c13_row" == *'`--ink` 7:1 以上・`--mute` 4.5:1 以上'* && "$c13_row" == *'Light は変えない'* ]]; then
-    ok "C13: Dark の面は三段（ソフトガラス .62・縁 .10・ハイライト .05／不透明 .08・.04）・ソフトガラスは浮かぶガラスより濃く縁も弱い・不透明は文字が詰まった面だけ・行には付けない・Light は変えない"
+    ok "C13: Dark の面は三段（ソフトガラス .55・縁 .10・ハイライト .05／不透明 .08・.04）・ソフトガラスは浮かぶガラスより濃く縁も弱い・不透明は文字が詰まった面だけ・行には付けない・Light は変えない"
 else
     ng "C13: Dark の面の三段（ソフトガラス・不透明・縁とハイライト・コントラスト）の行を読めない"
 fi
 # 見本: 通る例は一覧がソフトガラス（浮かぶガラスより濃く縁も弱い）・フォールバックは #1c1c1a に縁とハイライト・ログと不透明モーダルは不透明で縁 .08・行に border が無い。
 # 捕まる例は --surface-border を持たない（flat）／ソフトガラスが浮かぶガラスと同じ値で一覧が不透明（tier）
-if grep -qF -- '--surface-border:rgba(255,255,255,.08);--surface-highlight:rgba(255,255,255,.04);--surface-soft:rgba(28,28,26,.62);--surface-soft-border:rgba(255,255,255,.10);--surface-soft-highlight:rgba(255,255,255,.05)' "$FX/pass-dark-glow.html" \
+if grep -qF -- '--surface-border:rgba(255,255,255,.08);--surface-highlight:rgba(255,255,255,.04);--surface-soft:rgba(20,20,18,.55);--surface-soft-border:rgba(255,255,255,.10);--surface-soft-highlight:rgba(255,255,255,.05)' "$FX/pass-dark-glow.html" \
     && grep -qE '^\.soft\{background:#1c1c1a;border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)\}' "$FX/pass-dark-glow.html" \
     && grep -qE '^\.soft\{background:var\(--surface-soft\);backdrop-filter:blur\(20px\) saturate\(1\.4\);-webkit-backdrop-filter:blur\(20px\) saturate\(1\.4\);border:1px solid var\(--surface-soft-border\);box-shadow:inset 0 1px 0 var\(--surface-soft-highlight\)\}' "$FX/pass-dark-glow.html" \
     && grep -qE '^\.log\{[^}]*background:var\(--surface\);border:1px solid var\(--surface-border\);box-shadow:inset 0 1px 0 var\(--surface-highlight\)' "$FX/pass-dark-glow.html" \
@@ -304,7 +304,7 @@ fi
 
 if grep -qF '| `--surface-border` | （なし。Light は枠なし） | `rgba(255, 255, 255, .08)` |' "$guide_md" \
     && grep -qF '| `--surface-highlight` | （なし。Light は変更なし） | `rgba(255, 255, 255, .04)` |' "$guide_md" \
-    && grep -qF '| `--surface-soft` | （なし。Light は変更なし） | `rgba(28, 28, 26, .62)` |' "$guide_md" \
+    && grep -qF '| `--surface-soft` | （なし。Light は変更なし） | `rgba(20, 20, 18, .55)` |' "$guide_md" \
     && grep -qF '| `--surface-soft-border` | （なし） | `rgba(255, 255, 255, .10)` |' "$guide_md" \
     && grep -qF '| `--surface-soft-highlight` | （なし） | `rgba(255, 255, 255, .05)` |' "$guide_md" \
     && grep -qF -- '- Dark の面は**三段**: (1) 浮かぶガラス' "$guide_md" \
@@ -316,27 +316,28 @@ if grep -qF '| `--surface-border` | （なし。Light は枠なし） | `rgba(25
     && grep -qF 'この不透明のモーダルにも縁 `--surface-border` とハイライト `--surface-highlight` を付ける' "$guide_md" \
     && grep -qF '### ソフトガラスと不透明（Dark の普通の内容の面）' "$guide_md" \
     && grep -qF 'backdrop-filter: blur(20px) saturate(1.4);' "$guide_md" \
-    && grep -qF '浮かぶガラスより濃く、縁も弱い（塗り `.62` は `.42` より濃く、縁 `.10` は `.18` より、ハイライト `.05` は `.28` より弱い）' "$guide_md" \
+    && grep -qF '浮かぶガラスより濃く、縁も弱い（塗り `.55` は `.42` より濃く、縁 `.10` は `.18` より、ハイライト `.05` は `.28` より弱い）。影（`box-shadow` の落ち影）は浮かぶガラスだけで、ソフトガラスには付けない' "$guide_md" \
     && grep -qF '一覧・カード・パネルを不透明にしない' "$guide_md" \
     && grep -qF '`@supports not (backdrop-filter: blur(1px))` で `#1c1c1a` に `--surface-border` と `--surface-highlight` を付けた形に落とす' "$guide_md"; then
-    ok "guide: Dark の面は三段（ソフトガラス .62・縁 .10・ハイライト .05／不透明 .08・.04）、枠なしの一色にしない・行には付けない・不透明は文字が詰まった面だけ"
+    ok "guide: Dark の面は三段（ソフトガラス .55・縁 .10・ハイライト .05・影なし／不透明 .08・.04）、枠なしの一色にしない・行には付けない・不透明は文字が詰まった面だけ"
 else
     ng "guide: Dark の面の三段（ソフトガラス・不透明・縁とハイライト）の記述が表・本文に無い"
 fi
 
-# ソフトガラス上の文字のコントラスト: 地の光のいちばん明るいところ（右上の光の中心 #212121）に rgba(28, 28, 26, .62) を重ねた合成後の背景色で測る。
+# ソフトガラス上の文字のコントラスト: 地の光のいちばん明るいところ（右上の光の中心 #212121）に rgba(20, 20, 18, .55) を重ねた合成後の背景色で測る。選択行は #2a2a2a の上の --mute-on-soft（--mute 85% + --ink 15% = #9c9c9f）。
 # 書いてある合成色・比が計算と一致し、--ink 7:1 以上・--mute 4.5:1 以上を満たすこと（足りなければ濃さを上げる）
 soft_contrast=$(awk 'function lin(v){v/=255; return v<=0.03928 ? v/12.92 : ((v+0.055)/1.055)^2.4}
     function lum(r,g,b){return 0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b)}
     function cr(a,b){if(a<b){t=a;a=b;b=t} return (a+0.05)/(b+0.05)}
     function comp(fg,bg,al){return int(al*fg+(1-al)*bg+0.5)}
-    BEGIN{al=0.62; r=comp(28,33,al); g=comp(28,33,al); b=comp(26,33,al); l=lum(r,g,b)
-      printf "#%02x%02x%02x %.2f %.2f\n", r,g,b, cr(lum(255,255,255),l), cr(lum(139,139,142),l)}')
-if [[ "$soft_contrast" == "#1e1e1d 16.68 4.91" ]] \
-    && grep -qF '`#1e1e1d` で、`--ink` 16.68:1・`--mute` 4.91:1' "$guide_md" \
+    BEGIN{al=0.55; r=comp(20,33,al); g=comp(20,33,al); b=comp(18,33,al); l=lum(r,g,b)
+      printf "#%02x%02x%02x %.2f %.2f %.2f\n", r,g,b, cr(lum(255,255,255),l), cr(lum(139,139,142),l), cr(lum(156,156,159),lum(42,42,42))}')
+if [[ "$soft_contrast" == "#1a1a19 17.42 5.13 5.24" ]] \
+    && grep -qF '`#1a1a19` で、`--ink` 17.42:1・`--mute` 5.13:1' "$guide_md" \
+    && grep -qF '`--mute-on-soft` `#9c9c9f` は 5.24:1' "$guide_md" \
     && grep -qF '`--ink` 7:1 以上・`--mute` 4.5:1 以上' "$guide_md" \
-    && awk -v c="$soft_contrast" 'BEGIN{split(c,a," "); exit !(a[2]>=7 && a[3]>=4.5)}'; then
-    ok "guide: ソフトガラス .62 の上のコントラスト（光の中心 #212121 の合成後 #1e1e1d で --ink 16.68:1 ≥ 7・--mute 4.91:1 ≥ 4.5）が計算と一致"
+    && awk -v c="$soft_contrast" 'BEGIN{split(c,a," "); exit !(a[2]>=7 && a[3]>=4.5 && a[4]>=4.5)}'; then
+    ok "guide: ソフトガラス .55 の上のコントラスト（光の中心 #212121 の合成後 #1a1a19 で --ink 17.42:1 ≥ 7・--mute 5.13:1 ≥ 4.5・選択行 #2a2a2a の上の --mute-on-soft 5.24:1 ≥ 4.5）が計算と一致"
 else
     ng "guide: ソフトガラス上のコントラスト（計算: ${soft_contrast}）が guide の記述と一致しない、または --ink 7:1・--mute 4.5:1 に届かない"
 fi
