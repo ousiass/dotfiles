@@ -18,10 +18,10 @@
 | C5 | ライト / ダークの両方で成立する。トークンが `[data-theme=dark]` 等で切り替わる | ダークで文字が読めない、片方のみの値 | 🟠 |
 | C6 | `--mute` は補助テキスト・キャプションのみ。本文の長文に使わない。値は Light `#6b6b6e` / Dark `#8b8b8e`（ガイドの HEX と照合）。`--bone` / `--surface` 上で通常テキスト AA 4.5:1 を満たすこと | 段落本文が `--mute`、Light で `#8b8b8e` のまま、独自の薄いグレー | 🟠（値の不一致・本文への使用）/ 🟡（用途の逸脱が軽微な場合） |
 | C7 | プロダクト独自のパレットを作らない。主操作は `--accent`（インク色） | `--brand-primary` の新設 | 🟠 |
-| C8 | 純黒 `#000` / `#000000` / `rgb(0,0,0)` / `bg-black` をページ背景・大きな面に使わない。ページ背景は `--bone`（Light `#f5f5f4` / Dark はグラデ `linear-gradient(165deg, #1c1b19 0%, #141413 45%, #0e0e0e 100%)`、ソリッド代替は `#141413`）、カード・パネル・一覧・本文・表は不透明の `--surface`（Light `#ffffff` / Dark `#1c1c1a`）、行ホバーは Dark `#262624`、区切りは `--border`（`#e7e7e5` / `#2a2a2a`） | ダークの `body{background:#000}`、`bg-black`、サイドバーだけ `#000` | 🟠 |
-| C9 | ダークのページ背景を `#050505` の 1 色のままにしない。グラデ（上の C8）にする。ソリッドが要る面は `#141413`。`#050505` は Light の `--ink` の値なので、Light の文字色は対象外 | ダークの `body{background:#050505}`、`--bone` の Dark 値が `#050505` のまま | 🟠 |
-| C10 | ガラス（`backdrop-filter` ＋半透明地）は浮いているもの（ナビ・上のバー・ポップオーバー・モーダル・フローティングツールバー）だけ。一覧・本文・表・カードの面は不透明の `--surface`。`backdrop-filter` が無い環境は不透明の `--surface`。ガラスの値は `background: rgba(20, 20, 18, 0.42)` / `backdrop-filter: blur(28px) saturate(1.7)`（`-webkit-` 付き）/ `border: 1px solid rgba(255, 255, 255, 0.18)` / `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35)` | 一覧・表・本文カードに `backdrop-filter`、ページ全面を半透明＋ぼかし | 🟠 |
-| C11 | ガラスの下（ガラス面とその背景）で文字が読める。通常テキストは AA 4.5:1 以上で、`--mute` `#8b8b8e` が 4.5:1 未満になる組み合わせを含む。ガラスの背後に写真・色のたまり・明るい面が来る構成を確認する。実際に重なる背景（Light / Dark、スクロール位置）で見る | ガラスのナビの上で `--mute` のキャプションが背後の明るい面に埋もれる、コントラスト未計測のまま `--mute` を載せる | 🟠 |
+| C8 | 純黒 `#000` / `#000000` / `rgb(0,0,0)` / `bg-black` をページ背景・大きな面に使わない。ダークの面はすべて不透明で、カード・パネル・サイドバー・一覧・本文・表は `--surface`（Light `#ffffff` / Dark `#1c1c1a`）、行ホバーは Dark `#262624`、選択中は Dark `#2a2a2a`、区切りは `--border`（`#e7e7e5` / `#2a2a2a`）。面に `#141414` `#141413` など旧値を使わない | ダークの `body{background:#000}`、`bg-black`、サイドバーだけ `#000`、カード面が `#141414`、行ホバーが旧値 | 🟠 |
+| C9 | ダークのページ背景（`--bone` の Dark 値・`body` / `html` の `background`）はベタの `#0e0e0e` だけ。`#000` / `#050505` / グラデーション（`linear-gradient` 等）は違反。`#050505` は Light の `--ink` の値なので、Light の文字色は対象外。ライトは変えない | ダークの `body{background:#050505}`、`body{background:#000}`、`body{background:linear-gradient(…)}`、`--bone` の Dark 値が `#0e0e0e` 以外 | 🟠 |
+| C10 | ガラス（`backdrop-filter` ＋半透明地）は浮いている部品（モーダル・ポップオーバー・ドロップダウン・トースト・下にコンテンツが重なるときのヘッダー）だけ。平らな面（カード・パネル・サイドバー・一覧・本文・表・重ならないヘッダー）は不透明の `--surface`（`#1c1c1a`）。`backdrop-filter` が無い環境は `#1c1c1a` に落とす（`@supports not (backdrop-filter: …)` 等）。ガラスの値は `background: rgba(20, 20, 18, 0.42)` / `backdrop-filter: blur(28px) saturate(1.7)`（`-webkit-` 付き）/ `border: 1px solid rgba(255, 255, 255, 0.18)` / `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35)` | カード・サイドバー・一覧・表・本文に `backdrop-filter`、ページ全面を半透明＋ぼかし、`backdrop-filter` 非対応環境で半透明のまま | 🟠 |
+| C11 | ガラスの下（ガラス面とその背景）で文字が読める。通常テキストは AA 4.5:1 以上で、`--mute` `#8b8b8e` が 4.5:1 未満になる組み合わせを含む。ガラスの背後に写真・色のたまり・明るい面が来る構成を確認する。実際に重なる背景（Light / Dark、スクロール位置）で見る | ガラスのドロップダウンの上で `--mute` のキャプションが背後の明るい面に埋もれる、コントラスト未計測のまま `--mute` を載せる | 🟠 |
 
 ## T. タイポグラフィ
 
@@ -162,13 +162,12 @@ rg -n -i -- '--(success|warning|danger|info)\s*:' <dir>
 rg -n '\b(text|bg|border|ring)-(red|green|yellow|pink|rose|fuchsia|orange|amber|emerald|lime)-[0-9]{2,3}(/[0-9]+)?\b|\b(bg|text)-(pink|rose|red|green)-50\b' <dir>
 rg -n -i 'badge|pill|chip|status|tag' <dir>
 # ↑ ヒットした部品の色が 4 トークン＋淡い塗り（文字 / 枠40% / 地10%）かを読んで判定
-# C8/C9 純黒・ダークの 1 色背景
-rg -n -i '#000\b|#000000\b|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|\bbg-black\b' <dir>
-rg -n -i '#050505\b' <dir>
-# ↑ #050505 が Light の --ink / ink 色なら対象外。ダークのページ背景（--bone の Dark 値・body / html の background）なら C9
-# C10/C11 ガラス
-rg -n -i 'backdrop-filter|rgba\(\s*20\s*,\s*20\s*,\s*18\b' <dir>
-# ↑ 浮いているもの以外（一覧・表・本文・カード）に付いていれば C10。ガラスの下の文字コントラストは実描画・実測で確認（C11）
+# C8〜C11 純黒・ダークの地と面・ガラス（候補検出。ダークかどうか・面の種類は読んで判定）
+rg -n -i '#(000|000000)([^0-9a-f]|$)|rgb\([[:space:]]*0[[:space:]]*,[[:space:]]*0[[:space:]]*,[[:space:]]*0[[:space:]]*\)|bg-black' <dir>
+rg -n -i '#(050505|141413|141414|1c1b19)([^0-9a-f]|$)|linear-gradient|radial-gradient|conic-gradient' <dir>
+# ↑ ダークのページ背景（--bone の Dark 値・body / html の background）が #0e0e0e 以外・グラデなら C9。面（--surface・カード・パネル・サイドバー）が #141414 / #141413 など旧値なら C8。Light の --ink（#050505）、プリズム・チャートなど地以外のグラデは対象外
+rg -n -i 'backdrop-filter|rgba\([[:space:]]*20[[:space:]]*,[[:space:]]*20[[:space:]]*,[[:space:]]*18([^0-9]|$)' <dir>
+# ↑ 浮いている部品（モーダル・ポップオーバー・ドロップダウン・トースト・重なるヘッダー）以外のカード・パネル・サイドバー・一覧・表・本文に付いていれば C10。非対応環境で #1c1c1a に落ちているかも見る。ガラスの下の文字コントラストは実描画・実測で確認（C11）
 # O10 / O11 標準コントロール
 rg -n 'type=["'"'"']?(range|checkbox)|role=["'"'"']?switch|accent-color' <dir>
 # T6〜T8 見出し（候補検出のみ。タグの有無・番号で合否にしない）
