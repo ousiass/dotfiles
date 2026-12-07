@@ -300,7 +300,7 @@ Don't: 装飾だけのループ・視差・大きな移動 / バウンス・ス�
 
 - **優先関係**: Chromium 121 以降は `scrollbar-width` / `scrollbar-color` が `auto` 以外だと `::-webkit-scrollbar` を無視する。標準指定を先に書き擬似要素を後に並べるだけでは 8px・hover / active の色にならない。`@supports selector(::-webkit-scrollbar)` の中で標準 2 プロパティを `auto` に戻す
 - **対応差**: WebKit / Blink = 擬似要素で幅・矢印・hover / active を制御できる。Firefox = thin と色のみ（幅は OS 任せ・hover / active の色は変えられない・矢印は出ないことが多い）。標準指定だけの比較見本では Chromium で矢印が残ることがあり、これは推奨の完成形ではない
-- **forced-colors 例外**: `forced-colors: active`（Windows ハイコントラスト等）や OS が太いバーを要求する設定では、カスタムを外して OS 側の見やすさを優先する（カスタムは `@media (forced-colors: none)` の中だけ）。タッチ UI で OS のオーバーレイバーをそのまま使う場合も仕様上の例外
+- **forced-colors 例外**: `forced-colors: active`（Windows ハイコントラスト等）や OS が太いバーを要求する設定では、カスタムを外して OS 側の見やすさを優先する（カスタムは `@media (forced-colors: none)` の中だけ）
 - **OS の制約**: macOS・モバイルのオーバーレイ（自動で隠れる）バーは、擬似要素でカスタムすると常時表示の従来型に変わることがある。OS の常時表示設定でも見え方が変わる。仕様上の制限として許容し、スクロール機能は維持する。全環境で同一 px・同一表示は保証しない
 
 ### 守ること（操作性）
