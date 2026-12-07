@@ -4,11 +4,11 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `5d816f8`（フル SHA `5d816f8fde675938647d43d521441c40d9a13b77`。PR #5 のマージコミットで、PR #4 の見出し変更を含む）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide main `cd2d0fb5` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 main の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は brand-guide 側の改定に合わせた記述で、固定 SHA は未更新（brand-guide 側のマージ後に更新する）。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は brand-guide PR #102（未マージ）の提案値で、公開値になるまでは提案として扱う
+- 要約の取り込み時点: `ff36156`（フル SHA `ff36156d9e0c9cae9d679d3ff4bf0e7fc8049041`。PR #5 のマージコミットで、PR #4 の見出し変更を含む）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide main `cd2d0fb5` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 main の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は brand-guide 側の改定に合わせた記述で、固定 SHA は未更新（brand-guide 側のマージ後に更新する）。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は brand-guide PR #102（未マージ）の提案値で、公開値になるまでは提案として扱う
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
-  - ソース: https://github.com/ousiassllc/brand-guide/blob/5d816f8fde675938647d43d521441c40d9a13b77/index.html ・ `.../tokens-preview.html`（同じ SHA）
+  - ソース: https://github.com/ousiassllc/brand-guide/blob/ff36156d9e0c9cae9d679d3ff4bf0e7fc8049041/index.html ・ `.../tokens-preview.html`（同じ SHA）
 - ガイドの README は「下書き」と表記している。値の確定状況はページ上の表記が正
 
 全プロダクト共通。ライト / ダークの両方が必須。UI はほぼ無彩色で、静かで余白の多い画面を基本にする。
