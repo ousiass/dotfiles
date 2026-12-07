@@ -133,6 +133,16 @@ if grep -qF 'filter:blur(64px)' "$FX/pass-dark-glow.html" && grep -qF 'pointer-e
 else
     ng "見本 pass-dark-glow が地の 5 枚・選択面の補助文字の指定を満たしていない"
 fi
+# 見本の中身: 一覧カードは中身の高さに縮め（stretch・bottom・固定高さなし）、通常行の補助文字は --mute、トーストはカードの外
+if grep -qF 'align-self:start;height:auto' "$FX/pass-dark-glow.html" \
+    && grep -qF '.row small{color:var(--mute)}' "$FX/pass-dark-glow.html" \
+    && grep -qF '.toast{position:fixed;left:50%;bottom:28px' "$FX/pass-dark-glow.html" \
+    && grep -qF '</div></main>' "$FX/pass-dark-glow.html" \
+    && grep -qE '^<div class="toast glass"' "$FX/pass-dark-glow.html"; then
+    ok "見本 pass-dark-glow: 一覧カードは中身の高さ・通常行の補助文字は --mute・トーストはカードの外（画面の下中央の地の上）"
+else
+    ng "見本 pass-dark-glow の一覧カード（height:auto）・補助文字・トーストの置き場所が指定どおりでない"
+fi
 if ! grep -qF -- '--mute-on-soft' "$FX/finding-mute-on-soft.html"; then
     ok "見本 finding-mute-on-soft: 選択面の上が --mute のままで --mute-on-soft を使っていない"
 else
