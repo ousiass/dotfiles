@@ -36,7 +36,7 @@ block() {
     if [[ "$rc" -eq 2 && "$err" == git-guard:*"$want"* && "$err" != *$'\n'* ]]; then
         ok "block: $cmd"
     else
-        ng "block できていない（rc=$rc err=$err）: $cmd"
+        ng "block できていない（rc=${rc} err=${err}）: $cmd"
     fi
 }
 
@@ -46,7 +46,7 @@ allow() {
     if [[ "$rc" -eq 0 && -z "$err" ]]; then
         ok "allow: $cmd"
     else
-        ng "誤ってブロックした（rc=$rc err=$err）: $cmd"
+        ng "誤ってブロックした（rc=${rc} err=${err}）: $cmd"
     fi
 }
 
@@ -271,7 +271,7 @@ EOF
     if out="$(HOME="$tmp/home" bun run "$tmp/ext_test.ts" 2>&1)"; then
         ok "omp 拡張: block と素通しの返し方が正しい"
     else
-        ng "omp 拡張: 返し方が違う（$out）"
+        ng "omp 拡張: 返し方が違う（${out}）"
     fi
 else
     echo "SKIP omp 拡張のテスト（bun が無い）"
