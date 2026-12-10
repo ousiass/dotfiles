@@ -31,7 +31,7 @@
 - type は英語（feat, fix, update, refactor, docs, test など）
 - 説明は日本語で簡潔に書く
 - 例: `feat: ユーザー認証機能を追加`, `fix: ログイン時のエラーを修正`
-- コミットは `git commit -s`（Signed-off-by を付ける）。cherry-pick も `-s`。
+- コミットは `git commit -s`（Signed-off-by を付ける）。cherry-pick も `-s`（cherry-pick はガードでは見ない。ルールとして守る）。
 - コミットメッセージ（`-m` / `-F`）に閉じキーワード（`close(s|d)` / `fix(es|ed)` / `resolve(s|d)` ＋ 任意の `:` ＋ `#N` / `owner/repo#N`）を書かない。Issue は `Refs #N` で参照する（デフォルトブランチへ入ると Issue が勝手に閉じるため）。
 - `git commit` / `git push` で `--no-verify` を使わないこと。pre-commit および pre-push フックは必ず通す。フックが失敗した場合はスキップせず、原因を調査・修正する。
 
@@ -45,6 +45,7 @@
 - `git` / `gh` の危険な操作は、実行前に `.claude/hooks/guard-git.sh` が止める（exit 2 と 1 行の理由）。Claude Code は `settings.json` の `PreToolUse`（matcher `Bash`）、omp は `omp/extensions/git-guard.ts`（`tool_call` で同じスクリプトを呼ぶ）から使う。判定ロジックは 1 本で、`&&` `;` `|` でつないだコマンドや `bash -c` の中身も見る。
 - 止まる操作: `git commit` の `-s` なし・`--amend`・メッセージ中の閉じキーワード / `git merge` の `--signoff` なし（`--abort` `--continue` `--quit` は許可）/ `--no-verify`（`-n`）/ `git push` の `-f` `--force` `--force-with-lease` `+refspec` / `git rebase` / `git reset --hard` / `-c core.hooksPath` / `gh pr merge` の `--squash` `--rebase` `--admin` `--auto`。
 - 止められたら別の方法で回避せず、指示を変えるか、できない事情を報告して判断を待つ。
+- ガードは事故防止で、悪意のある回避は想定しない。エイリアス・変数で組み立てたコマンド・`echo "..." | bash`・`git config core.hooksPath`・`gh api` での直接マージなどは見られない（詳細は `guard-git.sh` の冒頭）。omp 拡張はスクリプトが無い・時間切れ・exit 2 以外のときは止めずに警告を出す。
 
 ## CI
 - PR のあるブランチへ push したら、「完了」と報告する前に CI の結果を確認する。`gh pr checks <PR番号>` で pending が無くなるまで待ち、結果を見ること（ローカルでテストが通っただけでは完了にしない）。

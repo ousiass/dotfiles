@@ -3,7 +3,7 @@
 # omp の tool_call 拡張（omp/extensions/git-guard.ts）の両方から呼ばれる共有ロジック。
 #
 # 入力: stdin に JSON `{"tool_input":{"command":"..."}}`（Claude Code の PreToolUse と同じ形）。
-# 出力: 禁止なら stderr に 1 行の理由を出して exit 2。それ以外は exit 0。
+# 出力: 禁止なら stderr に 1 行の理由を出して exit 2。それ以外は exit 0（jq が無いときだけ exit 1）。
 #
 # 禁止する操作:
 #   git commit  : -s/--signoff なし、--amend、--no-verify（-n）、メッセージ中の閉じキーワード
@@ -15,10 +15,14 @@
 #   gh pr merge : --squash(-s) / --rebase(-r) / --admin / --auto
 #
 # コマンド文字列を簡易的に構文解析し（クォート・$(...)・バッククォート・ヒアドキュメント・
-# && ; | & 改行での連結・bash -c / eval の中身）、各コマンドの先頭語が git / gh のときだけ見る。
-# echo "git push -f" や commit -m の本文中の語は誤検知しない。
-# 限界: エイリアス・変数展開で組み立てたコマンド・オプションの略記（--amen など）・
-# -F で渡す、同じコマンド行の中で作るファイルの中身は見ない。
+# && ; | & 改行での連結・bash -c / eval の中身・env/sudo/timeout/xargs/find などの後ろ）、
+# 各コマンドの先頭語が git / gh のときだけ見る。echo "git push -f" や commit -m の本文中の語は誤検知しない。
+#
+# 限界（見ない・見られないもの）: エイリアス・関数・変数展開で組み立てたコマンド、オプションの略記（--amen など）、
+# `echo "git rebase" | bash` のようなシェルへのパイプ、クォート無しヒアドキュメントの本文の $(...)、
+# GIT_CONFIG_* や `git config core.hooksPath`、`gh api` での直接マージ、`-C <dir>` を付けた相対パスの -F。
+# 引用符で分けた `g"it"` は先頭語として解析するが、変数に入れたものは追えない。
+# 目的は事故防止で、悪意のある回避は想定しない。長い引用文字列は文字単位で読むので、10KB で約 0.5 秒かかる。
 #
 # bash 3.2（macOS 標準）でも動くように書く（mapfile / 連想配列 / ${var,,} を使わない）。
 
@@ -30,8 +34,9 @@ block() {
   exit 2
 }
 
-# 閉じキーワード（GitHub が Issue を自動で閉じる語）＋任意の ':' ＋任意の空白＋ #数字 / owner/repo#数字 / Issue URL
-CLOSE_RE='(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+|https?://github\.com/[^[:space:]]+/issues/[0-9]+)'
+# 閉じキーワード（GitHub が Issue を自動で閉じる語）＋任意の ':' ＋任意の空白＋ #数字 / owner/repo#数字 / GH-数字 / Issue URL。
+# grep は行単位なので、キーワードと #N の間の改行は見ない（同じ行にある場合だけ）。
+CLOSE_RE='(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]]*:?[[:space:]]*(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+|GH-[0-9]+|https?://github\.com/[^[:space:]]+/issues/[0-9]+)([^[:alnum:]_]|$)'
 
 check_message() {
   if printf '%s' "$1" | grep -Eiq -- "$CLOSE_RE"; then
@@ -39,12 +44,19 @@ check_message() {
   fi
 }
 
-# -F <file> の中身。`-` は同じコマンドのヒアドキュメント / here-string（CMD_HEREDOC）。
-message_from_file() {
+# -F <file> の中身を検査する。`-` は同じコマンドのヒアドキュメント / here-string（CMD_HEREDOC）。
+# パイプやプロセス置換で渡されるメッセージは中身を見られないので、止めて -m かヒアドキュメントに誘導する。
+check_file_message() {
+  local msg
   case "$1" in
-    - | /dev/stdin) printf '%s' "$CMD_HEREDOC" ;;
-    *) cat -- "$1" 2>/dev/null ;;
+    - | /dev/stdin)
+      [[ -n "$CMD_HEREDOC" ]] || block "-F - はヒアドキュメント（<<EOF）か here-string でだけ使える。パイプで渡すと閉じキーワードを検査できない"
+      msg="$CMD_HEREDOC"
+      ;;
+    "" | /dev/fd/* | /proc/*) block "-F のメッセージの出所を検査できない。-m かヒアドキュメントを使う" ;;
+    *) msg="$(cat -- "$1" 2>/dev/null)" ;;
   esac
+  check_message "$msg"
 }
 
 check_hookspath() {
@@ -73,9 +85,9 @@ git_commit() {
         check_message "${a[i]:-}"
         i=$((i + 1))
         ;;
-      --file=*) check_message "$(message_from_file "${w#--file=}")" ;;
+      --file=*) check_file_message "${w#--file=}" ;;
       --file)
-        check_message "$(message_from_file "${a[i]:-}")"
+        check_file_message "${a[i]:-}"
         i=$((i + 1))
         ;;
       --author | --date | --reuse-message | --reedit-message | --fixup | --squash | --template | --cleanup | --trailer | --pathspec-from-file)
@@ -99,7 +111,7 @@ git_commit() {
                 i=$((i + 1))
               fi
               [[ "$c" == m ]] && check_message "$v"
-              [[ "$c" == F ]] && check_message "$(message_from_file "$v")"
+              [[ "$c" == F ]] && check_file_message "$v"
               break
               ;;
           esac
@@ -127,9 +139,9 @@ git_merge() {
         check_message "${a[i]:-}"
         i=$((i + 1))
         ;;
-      --file=*) check_message "$(message_from_file "${w#--file=}")" ;;
+      --file=*) check_file_message "${w#--file=}" ;;
       --file)
-        check_message "$(message_from_file "${a[i]:-}")"
+        check_file_message "${a[i]:-}"
         i=$((i + 1))
         ;;
       --strategy | --strategy-option | --into-name) i=$((i + 1)) ;;
@@ -149,7 +161,7 @@ git_merge() {
                 i=$((i + 1))
               fi
               [[ "$c" == m ]] && check_message "$v"
-              [[ "$c" == F ]] && check_message "$(message_from_file "$v")"
+              [[ "$c" == F ]] && check_file_message "$v"
               break
               ;;
           esac
@@ -251,7 +263,7 @@ analyze_gh() {
     w="${a[i]}"
     i=$((i + 1))
     case "$w" in
-      --squash | --rebase | --admin | --auto)
+      --squash | --squash=* | --rebase | --rebase=* | --admin | --admin=* | --auto | --auto=*)
         block "gh pr merge ${w} は禁止。--merge（マージコミット）を使う"
         ;;
       --repo | --author-email | --body | --body-file | --subject | --match-head-commit) i=$((i + 1)) ;;
@@ -289,10 +301,23 @@ analyze_command() {
       continue
     fi
     case "${w##*/}" in
-      if | then | else | elif | do | while | until | '!' | '{' | time | exec | command | builtin | nohup | sudo | env | nice)
+      if | then | else | elif | do | while | until | '!' | '{')
         i=$((i + 1))
-        while ((i < n)) && [[ "${a[i]}" == -* ]]; do i=$((i + 1)); done
         continue
+        ;;
+      function)
+        i=$((i + 2)) # function 名も飛ばす
+        continue
+        ;;
+      time | exec | command | builtin | nohup | sudo | doas | env | nice | ionice | timeout | stdbuf | xargs | watch | find)
+        # オプションとその値（-u root / -n 10 など）を飛ばし、最初の git / gh / シェル / eval の語まで進む
+        i=$((i + 1))
+        while ((i < n)); do
+          case "${a[i]##*/}" in
+            git | gh | eval | bash | sh | zsh | dash | ksh) break ;;
+          esac
+          i=$((i + 1))
+        done
         ;;
     esac
     break
@@ -308,6 +333,12 @@ analyze_command() {
       local k=0 m=${#rest[@]}
       while ((k < m)); do
         w="${rest[k]}"
+        case "$w" in
+          -o | -O | +o | +O | --rcfile | --init-file)
+            k=$((k + 2))
+            continue
+            ;;
+        esac
         [[ "$w" == -* ]] || break
         if [[ "$w" != -- && "$w" != --* && "$w" == *c* ]]; then
           check_string "${rest[k + 1]:-}"
@@ -329,9 +360,10 @@ DEPTH=0
 check_string() {
   local S="$1" I=0 LEN=${#1}
   DEPTH=$((DEPTH + 1))
-  if ((DEPTH <= 8)); then
-    parse_list ""
+  if ((DEPTH > 8)); then
+    block "コマンドのネストが深すぎて検査できない"
   fi
+  parse_list ""
   DEPTH=$((DEPTH - 1))
 }
 
@@ -379,6 +411,21 @@ flush_heredocs() {
   done
   hd_delims=()
   hd_strip=()
+}
+
+# `cmd <<EOF && next` のように、同じ行で区切りが来てもヒアドキュメントの本文は次の行以降にある。
+# 区切りでコマンドを検査する前に、次の改行以降の本文を先に読んで CMD_HEREDOC に溜め、S から取り除く。
+heredoc_ahead() {
+  ((${#hd_delims[@]} > 0)) || return 0
+  local rest="${S:I}" nl=$'\n' line saved=$I p
+  line="${rest%%"$nl"*}"
+  [[ "$line" == "$rest" ]] && return 0 # 改行が無い = 本文が無い
+  p=$((I + ${#line} + 1))
+  I=$p
+  flush_heredocs
+  S="${S:0:p}${S:I}"
+  LEN=${#S}
+  I=$saved
 }
 
 handle_redirect() {
@@ -587,12 +634,14 @@ parse_list() {
           handle_redirect
         else
           end_word
+          heredoc_ahead
           while [[ "${S:I:1}" == '&' || "${S:I:1}" == ';' || "${S:I:1}" == '|' ]]; do I=$((I + 1)); done
           end_cmd
         fi
         ;;
       ';' | '|')
         end_word
+        heredoc_ahead
         while [[ "${S:I:1}" == '&' || "${S:I:1}" == ';' || "${S:I:1}" == '|' ]]; do I=$((I + 1)); done
         end_cmd
         ;;
@@ -621,16 +670,16 @@ parse_list() {
 # ---- main --------------------------------------------------------------------------------
 
 if ! command -v jq >/dev/null 2>&1; then
-  echo "git-guard: jq が無いのでガードを実行できない（コマンドは止めない）" >&2
-  exit 0
+  echo "git-guard: jq が無いのでガードを実行できない（exit 1。コマンドは止めない）" >&2
+  exit 1
 fi
 
 cmd_text="$(jq -r '.tool_input.command // empty' 2>/dev/null)"
 [[ -n "$cmd_text" ]] || exit 0
 
-# git / gh を含まないコマンドは解析しない
+# git / gh を含まないコマンドは解析しない（g"it" のような引用符での分割も拾うため、g…i…t の並びで見る）
 case "$cmd_text" in
-  *git* | *gh*) ;;
+  *g*i*t* | *g*h*) ;;
   *) exit 0 ;;
 esac
 

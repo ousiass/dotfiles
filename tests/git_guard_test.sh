@@ -129,9 +129,11 @@ allow 'git config --local user.name x'
 
 # --- gh pr merge ---------------------------------------------------------------------------
 block "--squash" 'gh pr merge 12 --squash'
-block "-s" 'gh pr merge 12 -s'
+block "gh pr merge -s" 'gh pr merge 12 -s'
 block "--rebase" 'gh pr merge 12 --rebase'
-block "-r" 'gh pr merge 12 -dr'
+block "gh pr merge -r" 'gh pr merge 12 -dr'
+block "--squash=true" 'gh pr merge 12 --squash=true'
+block "--admin=true" 'gh pr merge 12 --admin=true --merge'
 block "--admin" 'gh pr merge 12 --merge --admin'
 block "--auto" 'gh pr merge 12 --auto --merge'
 block "--squash" 'gh pr merge --repo o/r --squash 12'
@@ -222,6 +224,32 @@ allow 'gh issue close 3 --comment "fixed in #4"'
 allow 'echo "Closes #3"'
 allow 'git log --grep "fixes #3"'
 
+# --- ヒアドキュメントの後ろに区切りが続く / パイプで渡す -F / ラッパー / 深いネスト ----------------------
+block "閉じキーワード" $'git commit -s -F - <<\'EOF\' && git push\nFixes #3\nEOF'
+block "閉じキーワード" $'git commit -s -F - <<\'EOF\'; git status\nFixes #3\nEOF'
+allow $'git commit -s -F - <<\'EOF\' && git push\nRefs #3\nEOF'
+allow $'git commit -s -F - <<\'EOF\' && git push\nRefs #3\nEOF\ngit status'
+block "force" $'git commit -s -F - <<\'EOF\' && git push -f\nRefs #3\nEOF'
+block "-F - はヒアドキュメント" 'echo "Fixes #3" | git commit -s -F -'
+block "出所を検査できない" 'git commit -s -F <(echo "Fixes #3")'
+block "rebase" 'sudo -u root git rebase main'
+block "rebase" 'env -u FOO git rebase main'
+block "rebase" 'env -C /tmp git rebase main'
+block "rebase" 'nice -n 10 git rebase main'
+block "force" 'timeout 10 git push -f'
+block "rebase" 'bash -o pipefail -c "git rebase main"'
+block "rebase" 'xargs git rebase'
+block "rebase" 'find . -exec git rebase {} \;'
+block "rebase" 'function f { git rebase main; }'
+block "rebase" 'g"it" rebase main'
+block "ネストが深すぎ" "$(c='git rebase main'; for _ in 1 2 3 4 5 6 7 8 9 10; do c="eval '$c'"; done; printf '%s' "$c")"
+block "閉じキーワード" 'git commit -s -m "Closes GH-3"'
+allow 'git commit -s -m "closes #3abc"'
+allow 'git commit -s -m "fix: Refs #3"'
+allow 'timeout 10 make test'
+allow 'find . -name "*.sh"'
+allow 'xargs echo hi'
+
 # --- 入力の扱い -----------------------------------------------------------------------------
 if printf 'not json' | bash "$GUARD" >/dev/null 2>&1; then
     ok "JSON でない入力は止めない"
@@ -232,6 +260,24 @@ if printf '{"tool_input":{}}' | bash "$GUARD" >/dev/null 2>&1; then
     ok "command が無い入力は止めない"
 else
     ng "command が無い入力で失敗した"
+fi
+
+# --- omp 拡張が止められない状況では警告する（黙って素通しにしない）-------------------------------------
+if command -v bun >/dev/null 2>&1; then
+    mkdir -p "$tmp/empty-home"
+    cat >"$tmp/ext_warn_test.ts" <<EOF
+import gitGuard from "$DOTFILES_DIR/omp/extensions/git-guard.ts";
+let handler: ((e: unknown, c: unknown) => unknown) | undefined;
+gitGuard({ on: (event: string, fn: (e: unknown, c: unknown) => unknown) => { if (event === "tool_call") handler = fn; } });
+const notes: string[] = [];
+const result = handler!({ toolName: "bash", input: { command: "git push -f" } }, { ui: { notify: (m: string) => notes.push(m) } });
+process.exit(result === undefined && notes.length === 1 && notes[0].startsWith("git-guard:") ? 0 : 1);
+EOF
+    if HOME="$tmp/empty-home" bun run "$tmp/ext_warn_test.ts" >/dev/null 2>&1; then
+        ok "omp 拡張: スクリプトが無いときは素通しにして警告を出す"
+    else
+        ng "omp 拡張: スクリプトが無いときの警告が出ない"
+    fi
 fi
 
 # --- 登録 -----------------------------------------------------------------------------------
