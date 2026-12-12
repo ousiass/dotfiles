@@ -9,6 +9,9 @@
 #      （最後の 1 行・キーの順・reasons の上限 200 字 / 10 件・ready と reasons の矛盾を出さない）。
 #   2. pr-batch の進み具合のコメントが契約どおりの 1 行になり、不正な step / batch / attempt を出さないこと。
 #   3. .claude と .codex の補助スクリプトと SKILL.md の本文（frontmatter を除く）が一致していること。
+#   4. omp/skills の issue-ready・pr-batch が .claude 版と中身まで同じであること
+#      （omp 19.5.1 は ~/.claude/skills を読まず、omp/skills だけがスキルとして見つかる）。
+#   5. pr-batch の SKILL.md（.claude・.codex・omp）に、テストの skip・無効化・期待値を消さない旨があること。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -134,6 +137,33 @@ for skill in issue-ready pr-batch; do
         ok "claude/codex の SKILL.md の本文が一致: $skill"
     else
         ng "claude/codex の SKILL.md の本文が不一致: $skill"
+    fi
+done
+
+# --- 4. .claude と omp/skills の同期 --------------------------------------------------------
+
+for skill in issue-ready pr-batch; do
+    if diff -r "$DOTFILES_DIR/.claude/skills/$skill" "$DOTFILES_DIR/omp/skills/$skill" >/dev/null; then
+        ok "claude/omp 一致: $skill"
+    else
+        ng "claude/omp が不一致: $skill"
+    fi
+    for f in "$DOTFILES_DIR/omp/skills/$skill/scripts/"*.sh; do
+        if [[ -x "$f" ]]; then
+            ok "omp 側も実行できる: $skill/scripts/$(basename "$f")"
+        else
+            ng "omp 側に実行権限が無い: $skill/scripts/$(basename "$f")"
+        fi
+    done
+done
+
+# --- 5. pr-batch のテスト保護の文 -----------------------------------------------------------
+
+for v in .claude/skills .codex/skills omp/skills; do
+    if grep -qF 'テストの skip・無効化・期待値を消すこともしない' "$DOTFILES_DIR/$v/pr-batch/SKILL.md"; then
+        ok "pr-batch にテスト保護の文がある: $v"
+    else
+        ng "pr-batch にテスト保護の文が無い: $v"
     fi
 done
 
