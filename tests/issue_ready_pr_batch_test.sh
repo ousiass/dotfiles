@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# issue-ready / pr-batch の補助スクリプト（結果 JSON・進み具合コメント）の回帰テスト。
+# フレームワークは使わず bash だけで完結させる。
+#
+#   ./tests/issue_ready_pr_batch_test.sh
+#
+# 守るもの:
+#   1. issue-ready の結果 JSON が Nefos Base との契約どおりであること
+#      （最後の 1 行・キーの順・reasons の上限 200 字 / 10 件・ready と reasons の矛盾を出さない）。
+#   2. pr-batch の進み具合のコメントが契約どおりの 1 行になり、不正な step / batch / attempt を出さないこと。
+#   3. .claude と .codex の補助スクリプトと SKILL.md の本文（frontmatter を除く）が一致していること。
+#   4. omp/skills の issue-ready・pr-batch が .claude 版と中身まで同じであること
+#      （omp 19.5.1 は ~/.claude/skills を読まず、omp/skills だけがスキルとして見つかる）。
+#   5. pr-batch の SKILL.md（.claude・.codex・omp）に、テストの skip・無効化・期待値を消さない旨があること。
+set -uo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EMIT="$DOTFILES_DIR/.claude/skills/issue-ready/scripts/emit-result.sh"
+PROGRESS="$DOTFILES_DIR/.claude/skills/pr-batch/scripts/progress-comment.sh"
+
+fail=0
+ok() { printf '\033[1;32mPASS\033[0m %s\n' "$1"; }
+ng() { printf '\033[1;31mFAIL\033[0m %s\n' "$1"; fail=1; }
+
+# check <説明> <期待する値> <実際の値>
+check() {
+    if [[ "$2" == "$3" ]]; then ok "$1"; else ng "$1 (期待: $2 / 実際: $3)"; fi
+}
+
+# fails <説明> <コマンド...> : 終了コードが 0 以外で、標準出力に何も出さないこと
+fails() {
+    local desc="$1" out rc
+    shift
+    out="$("$@" 2>/dev/null)"
+    rc=$?
+    if [[ "$rc" -ne 0 && -z "$out" ]]; then ok "$desc"; else ng "$desc (rc=$rc out=$out)"; fi
+}
+
+# --- 1. issue-ready: emit-result.sh ---------------------------------------------------------
+
+out="$("$EMIT" 139 true)"
+check "レディ: reasons は空の配列" '[]' "$(jq -c '.issue_ready.reasons' <<<"$out")"
+check "レディ: ready=true・number=139" 'true 139' "$(jq -r '.issue_ready | "\(.ready) \(.number)"' <<<"$out")"
+check "出力は 1 行" '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+check "トップのキーは issue_ready だけ" '["issue_ready"]' "$(jq -c 'keys' <<<"$out")"
+check "issue_ready のキーは number → ready → reasons → checked_at の順" '["number","ready","reasons","checked_at"]' "$(jq -c '.issue_ready | keys_unsorted' <<<"$out")"
+if [[ "$(jq -r '.issue_ready.checked_at' <<<"$out")" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    ok "checked_at は UTC の ISO 8601（Z 付き）"
+else
+    ng "checked_at の形が違う: $(jq -r '.issue_ready.checked_at' <<<"$out")"
+fi
+
+reason='再現手順に、ログインの方法（OAuth かパスワードか）が書かれていない'
+out="$("$EMIT" 139 false "$reason")"
+check "レディでない: reasons に理由がそのまま入る（日本語を \\u にしない）" "$reason" "$(jq -r '.issue_ready.reasons[0]' <<<"$out")"
+check "レディでない: ready=false" 'false' "$(jq -r '.issue_ready.ready' <<<"$out")"
+if [[ "$out" == *"$reason"* ]]; then ok "日本語は生のまま出力される"; else ng "日本語が escape されている: $out"; fi
+
+long="$(printf 'あ%.0s' $(seq 1 250))"
+out="$("$EMIT" 1 false "$long")"
+check "1 件 200 字を超える理由は 200 字で切る" '200' "$(jq -r '.issue_ready.reasons[0] | length' <<<"$out")"
+
+many=()
+for i in $(seq 1 12); do many+=("理由$i"); done
+out="$("$EMIT" 1 false "${many[@]}")"
+check "理由は 10 件まで" '10' "$(jq -r '.issue_ready.reasons | length' <<<"$out")"
+check "11 件目以降を切り捨てる（先頭 10 件が残る）" '理由1 理由10' "$(jq -r '.issue_ready.reasons | "\(.[0]) \(.[9])"' <<<"$out")"
+
+out="$("$EMIT" 1 false $'改行を含む\n理由')"
+check "理由の改行は空白 1 つにして 1 行に収める" '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+
+out="$("$EMIT" 1 false "  前後に空白  ")"
+check "理由の前後の空白は落とす" '前後に空白' "$(jq -r '.issue_ready.reasons[0]' <<<"$out")"
+out="$("$EMIT" 1 false "$(printf 'あ%.0s' $(seq 1 199)) 末尾")"
+check "200 字で切って末尾に空白が残らない" '199' "$(jq -r '.issue_ready.reasons[0] | length' <<<"$out")"
+
+fails "ready=true に理由を付けると失敗する（矛盾）" "$EMIT" 1 true "理由"
+fails "ready=false に理由が無いと失敗する（矛盾）" "$EMIT" 1 false
+fails "ready が true / false 以外だと失敗する" "$EMIT" 1 yes
+fails "number が数字でないと失敗する" "$EMIT" abc true
+fails "number が 0 だと失敗する" "$EMIT" 0 true
+fails "空の理由は失敗する" "$EMIT" 1 false "  "
+fails "引数が足りないと失敗する" "$EMIT" 1
+
+# --- 2. pr-batch: progress-comment.sh -------------------------------------------------------
+
+batch='pr-batch/20261210-1002'
+check "進み具合のコメントは契約の 1 行どおり" \
+    '<!-- nefos-base:pr-batch {"batch": "pr-batch/20261210-1002", "step": "ci", "attempt": 1} -->' \
+    "$("$PROGRESS" "$batch" ci 1)"
+
+for step in ai_review fix conflict gather ci ci_fix merge 'done' stopped; do
+    line="$("$PROGRESS" "$batch" "$step" 0 2>/dev/null)"
+    check "step=$step のコメントは JSON として読め、step が一致する" "$step" "$(sed -e 's/^<!-- nefos-base:pr-batch //' -e 's/ -->$//' <<<"$line" | jq -r '.step')"
+done
+
+check "秒まで付いた batch も受け付ける" 'pr-batch/20261210-100230' \
+    "$("$PROGRESS" pr-batch/20261210-100230 gather 2 | sed -e 's/^<!-- nefos-base:pr-batch //' -e 's/ -->$//' | jq -r '.batch')"
+check "attempt は数値で出る（文字列にしない）" 'number' \
+    "$("$PROGRESS" "$batch" stopped 3 | sed -e 's/^<!-- nefos-base:pr-batch //' -e 's/ -->$//' | jq -r '.attempt | type')"
+
+fails "未知の step は失敗する" "$PROGRESS" "$batch" review 1
+fails "batch が pr-batch/<日時> の形でないと失敗する" "$PROGRESS" 'main' ci 1
+fails "batch に JSON を壊す文字があると失敗する" "$PROGRESS" 'pr-batch/20261210-1002", "x": "' ci 1
+fails "batch の時刻が 5 桁だと失敗する" "$PROGRESS" pr-batch/20261210-10023 ci 1
+fails "attempt が整数でないと失敗する" "$PROGRESS" "$batch" ci one
+fails "attempt が負だと失敗する" "$PROGRESS" "$batch" ci -1
+fails "引数が足りないと失敗する" "$PROGRESS" "$batch" ci
+
+# --- 3. .claude と .codex の同期 ------------------------------------------------------------
+
+# frontmatter（先頭の --- から次の --- まで）を除いた本文
+body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm' "$1"; }
+
+for skill in issue-ready pr-batch; do
+    for f in "$DOTFILES_DIR/.claude/skills/$skill/scripts/"*.sh; do
+        name="$(basename "$f")"
+        if cmp -s "$f" "$DOTFILES_DIR/.codex/skills/$skill/scripts/$name"; then
+            ok "claude/codex 一致: $skill/scripts/$name"
+        else
+            ng "claude/codex が不一致: $skill/scripts/$name"
+        fi
+        if [[ -x "$DOTFILES_DIR/.codex/skills/$skill/scripts/$name" ]]; then
+            ok "codex 側も実行できる: $skill/scripts/$name"
+        else
+            ng "codex 側に実行権限が無い: $skill/scripts/$name"
+        fi
+    done
+    for key in name description; do
+        if [[ "$(grep -m1 "^$key:" "$DOTFILES_DIR/.claude/skills/$skill/SKILL.md")" == "$(grep -m1 "^$key:" "$DOTFILES_DIR/.codex/skills/$skill/SKILL.md")" ]]; then
+            ok "claude/codex の frontmatter の $key が一致: $skill"
+        else
+            ng "claude/codex の frontmatter の $key が不一致: $skill"
+        fi
+    done
+    if [[ "$(body "$DOTFILES_DIR/.claude/skills/$skill/SKILL.md")" == "$(body "$DOTFILES_DIR/.codex/skills/$skill/SKILL.md")" ]]; then
+        ok "claude/codex の SKILL.md の本文が一致: $skill"
+    else
+        ng "claude/codex の SKILL.md の本文が不一致: $skill"
+    fi
+done
+
+# --- 4. .claude と omp/skills の同期 --------------------------------------------------------
+
+for skill in issue-ready pr-batch; do
+    if diff -r "$DOTFILES_DIR/.claude/skills/$skill" "$DOTFILES_DIR/omp/skills/$skill" >/dev/null; then
+        ok "claude/omp 一致: $skill"
+    else
+        ng "claude/omp が不一致: $skill"
+    fi
+    for f in "$DOTFILES_DIR/omp/skills/$skill/scripts/"*.sh; do
+        if [[ -x "$f" ]]; then
+            ok "omp 側も実行できる: $skill/scripts/$(basename "$f")"
+        else
+            ng "omp 側に実行権限が無い: $skill/scripts/$(basename "$f")"
+        fi
+    done
+done
+
+# --- 5. pr-batch のテスト保護の文 -----------------------------------------------------------
+
+for v in .claude/skills .codex/skills omp/skills; do
+    if grep -qF 'テストの skip・無効化・期待値を消すこともしない' "$DOTFILES_DIR/$v/pr-batch/SKILL.md"; then
+        ok "pr-batch にテスト保護の文がある: $v"
+    else
+        ng "pr-batch にテスト保護の文が無い: $v"
+    fi
+done
+
+exit "$fail"
