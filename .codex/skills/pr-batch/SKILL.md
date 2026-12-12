@@ -15,10 +15,10 @@ description: 開いている PR を、指摘の対応・コンフリクトの解
 
 | 引数 | 内容 |
 |------|------|
-| `#<pr>…` | 同じリポジトリの PR 番号（1〜20 個。`#` は省略可。同じ番号は 1 つにまとめる）。この順にまとめる |
+| `#<pr>…` | 同じリポジトリの PR 番号（1〜20 個。`#` は省略可。同じ番号は 1 つにまとめ、まとめたあとの個数で数える）。この順にまとめる |
 | `--review fix` | 各 PR に付いている指摘（未解決のレビューのスレッド・変更を求めるレビュー・bot の指摘）を直す。既定 |
 | `--review ai` | 各 PR を AI がレビューし、その指摘と、すでに付いている指摘を一緒に直す |
-| `--base <base>` | まとめのブランチの元。省略時は PR のベース（PR のベースが揃っていないときは止める） |
+| `--base <base>` | まとめのブランチの元で、ベースへのマージ先。省略時は PR のベース。どの PR のベースも `<base>` と一致している必要がある（違う PR があれば止める） |
 | `--max-fix <N>` | 直しの回数の上限（0 以上の整数。既定 3）。超えたらどの PR もマージせずに止める |
 
 PR が 0 個・21 個以上、`--review` が `fix` / `ai` 以外、`--max-fix` が整数でない、未知の引数、のときは、何も触らず、理由を添えて状態 `失敗` で返す。
@@ -34,7 +34,7 @@ PR が 0 個・21 個以上、`--review` が `fix` / `ai` 以外、`--max-fix` �
 
 ```bash
 main_repo="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-wt="${main_repo}-pr-batch-<名前>"   # 兄弟のフォルダ。PR ごとに <pr>、まとめは gather、マージは merge
+wt="${main_repo}-pr-batch-<batch の日時>-<名前>"   # 兄弟のフォルダ。名前は PR ごとに <pr>、まとめは gather、マージは merge。日時を入れるのは、止めて残した worktree と次の実行が衝突しないため
 ```
 
 ## 守ること
@@ -78,11 +78,11 @@ gh pr view <pr> --json number,state,isDraft,isCrossRepository,baseRefName,headRe
 
 - `state` が `OPEN` でない、ドラフト、別のリポジトリ（fork）のブランチ（push できない）
 - 必須のレビューが足りない・保護の規則で満たせない（`reviewDecision` が `REVIEW_REQUIRED`、`mergeStateStatus` が `BLOCKED` で、指摘の対応や CI では解けないもの）
-- `--base` が無く、PR のベースが揃っていない
+- PR のベース（`baseRefName`）が `<base>`（`--base`、無ければ最初の PR のベース）と一致しない。違うベースへマージすると、GitHub が PR をマージ済みにしないため
 
 ### 1. 各 PR（渡された順に 1 本ずつ）
 
-PR のブランチを worktree に取り出す（`git fetch origin <head>` → `git worktree add --detach <wt> origin/<head>`。detached にするのは、同じ名前のブランチが作業フォルダなどにあっても衝突させないため。push は `HEAD:refs/heads/<head>` で行う）。
+PR のブランチを worktree に取り出す（`git fetch origin +refs/heads/<head>:refs/remotes/origin/<head>` → `git worktree add --detach <wt> origin/<head>`。detached にするのは、同じ名前のブランチが作業フォルダなどにあっても衝突させないため。push は `HEAD:refs/heads/<head>` で行う）。push が「他の人が先に push した」で拒否されたら、`git fetch` → `git merge --signoff origin/<head>` → もう一度 push する（force はしない）。
 
 1. **`ai_review`**（`--review ai` のみ）: PR の差分を読んでレビューする。見るのは、バグ・仕様や Issue との食い違い・テスト不足・セキュリティ。**直すべきものだけ**を挙げる（好みや細かい書き方は挙げない）。サブエージェントが使えるときはそれにやらせてよい
 2. **`fix`**: 指摘を集めて直す。
@@ -94,13 +94,13 @@ PR のブランチを worktree に取り出す（`git fetch origin <head>` → `
 
    ```bash
    gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<pr> -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
-     reviewThreads(first:100){nodes{isResolved isOutdated path line comments(first:20){nodes{author{login __typename} body url}}}}
+     reviewThreads(first:100){pageInfo{hasNextPage endCursor} nodes{isResolved isOutdated path line comments(first:20){nodes{author{login __typename} body url}}}}
      latestReviews(first:50){nodes{author{login __typename} state body}}
-     comments(first:100){nodes{author{login __typename} body url}}}}}'
+     comments(first:100){pageInfo{hasNextPage endCursor} nodes{author{login __typename} body url}}}}}'
    ```
 
-   100 件を超えるときは `after` で続きを取る。直したら `git commit -s`（`fix: <説明>`）→ ローカルで CI 相当を実行 → `git push origin HEAD:refs/heads/<head>`。
-3. **`conflict`**: `git fetch origin <base>` のあと `git merge --signoff origin/<base>`。コンフリクトは**両方の変更を残して**解消し（マーカーが残っていないことを `grep -rn '^<<<<<<<\|^>>>>>>>'` で確かめる）、`git commit -s` して push する。コンフリクトが無ければ何もしない
+   `hasNextPage` が true なら、`endCursor` を `after` に渡して続きを取る（`reviewThreads` と `comments` のそれぞれ。`$after` の変数を足して同じクエリをもう一度投げる）。直したら `git commit -s`（`fix: <説明>`）→ ローカルで CI 相当を実行 → `git push origin HEAD:refs/heads/<head>`。
+3. **`conflict`**: `git fetch origin <base>` のあと `git merge --signoff origin/<base>`（`<base>` は上の引数の `<base>`）。コンフリクトは**両方の変更を残して**解消し（`git diff --name-only --diff-filter=U` が空で、`git diff --check` がマーカーを報告しないことを確かめる）、`git commit -s` して push する。コンフリクトが無ければ何もしない
 
 指摘の対応は PR ごとに 1 回ずつで、「直しの回数」には**数えない**。
 
@@ -118,14 +118,14 @@ PR 同士のコンフリクトも、両方の変更を残して解消する（`g
 
 ### 3. `ci`: まとめのブランチで CI を 1 回
 
-push した SHA について、CI が終わるまで待つ（`sleep 30` を挟む 1 つのコマンドの中で。上限は 60 分）。
+push した SHA について、CI が終わるまで待つ。1 回のコマンドは `sleep 30` を挟んで 5 分以内に収め（ツールの打ち切りを避けるため）、終わっていなければ同じコマンドをもう一度実行する。合計の上限は 60 分。
 
 ```bash
 gh api "repos/<owner>/<repo>/commits/<sha>/check-runs?per_page=100" --jq '[.check_runs[]|{name,status,conclusion}]'
 gh api "repos/<owner>/<repo>/commits/<sha>/status" --jq '{state,total_count}'
 ```
 
-- 全部 `completed` で `success`・`neutral`・`skipped`（外部のステータスがあれば `success`）なら通った。手順 4 へ
+- 全部 `completed` で `success`・`neutral`・`skipped`（外部のステータスがあれば `success`）なら通った。ただし、最初のチェックを見てから 2 分は、遅れて登録されるワークフローを待ち、そのあいだに増えたチェックも含めて判定する。手順 4 へ
 - push で CI が起動しない（3 分待ってもチェックも外部のステータスも 0 件）ときは、**止める**。状態 `判断待ち`、理由に「まとめのブランチで CI が動かない」と書き、案を (a) push でも CI を起動する設定にする、(b) まとめ用の PR を作って CI を通すのを許す、と添える
 - 上限を過ぎても終わらないときも止める（`判断待ち`）
 
@@ -145,36 +145,39 @@ git merge --no-ff --signoff -m "Merge <batch>: #<pr1> #<pr2>…" origin/<batch>
 git push origin HEAD:refs/heads/<base>
 ```
 
-- push が「ベースが進んだ」で拒否されたら、ベースをまとめのブランチへ `git merge --signoff origin/<base>` で取り込み、`gather` の push から `ci` をやり直す。2 回続けて拒否されたら止める（`判断待ち`）
-- 保護の規則で拒否されたら止める。状態 `判断待ち`、案を (a) まとめ用の PR を作って通す、(b) 各 PR を個別にマージする、と添える
+- push が `non-fast-forward` / `fetch first`（ベースが進んだ）で拒否されたら、`<wt-gather>` でベースをまとめのブランチへ `git merge --signoff origin/<base>` で取り込み、`gather` の push から `ci` をやり直す。2 回続けて拒否されたら止める（`判断待ち`）
+- `protected branch hook declined` / `GH006`（保護の規則）で拒否されたら止める。状態 `判断待ち`、案を (a) まとめ用の PR を作って通す、(b) 各 PR を個別にマージする、と添える
 - push できたら、各 PR がマージ済みになったことを確かめる（反映に少し間があるので、30 秒おきに 2 分まで）
 
   ```bash
   gh pr view <pr> --json state,mergedAt --jq '.state'
   ```
 
-  `MERGED` になっていない PR は、**その PR をマージコミットでマージする**:
+  `MERGED` になっていない PR は、**その PR をマージコミットでマージする**。先に、その PR の今の head（手順 1 の push で変わっている）を取り直し、まとめのブランチに入っていることを確かめる。入っていなければ CI を通していないコードなので、マージせずに止める（`判断待ち`）:
 
   ```bash
-  gh pr merge <pr> --merge --match-head-commit <headRefOid>
+  head="$(gh pr view <pr> --json headRefOid --jq .headRefOid)"
+  git fetch origin && git merge-base --is-ancestor "$head" origin/<batch>
+  gh pr merge <pr> --merge --match-head-commit "$head"
   ```
 
   これも失敗したら、その PR と理由を最終報告の「聞きたいこと」に書き、状態 `判断待ち` にする
 
 ### 5. 片付け
 
-すべての PR が `MERGED` になったら、`done` のコメントを付け、**まとめのブランチだけ**を消す。PR のブランチは消さない。worktree も消す。
+すべての PR が `MERGED` になったら、`done` のコメントを付け、**まとめのブランチだけ**を消す（Issue #97 の流れ 5）。PR のブランチは消さない。worktree とローカルのまとめのブランチも消す。
 
 ```bash
 git push origin --delete <batch>
 git worktree remove <wt>        # PR ごと・gather・merge の分
+git branch -d <batch>
 ```
 
 止めたとき（`stopped` のコメントを組のすべての PR に付けたあと）は、原因を調べられるよう、まとめのブランチと worktree を**消さず**、最終報告にパスを書く。
 
 ## 最終報告
 
-最初の欄を状態にする（機械で読まれる）。
+Nefos Base は最終報告の `## 要点` を読む。最初の欄を状態にする（機械で読まれる）。`判断待ち` と `失敗` のときは、「結果」の先頭に `理由: …` を書く（利用者の操作が要るときは「利用者の操作が要る：」で始める。テストを消す・飛ばすしか無いときは「テストを消す・飛ばすしか無い」）。
 
 ```
 ## 要点

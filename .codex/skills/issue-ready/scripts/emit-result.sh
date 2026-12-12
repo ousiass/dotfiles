@@ -56,6 +56,6 @@ jq -nc \
     '{issue_ready: {
         number: $number,
         ready: $ready,
-        reasons: ($ARGS.positional | map(gsub("\\s+"; " ") | .[0:200]) | .[0:10]),
+        reasons: ($ARGS.positional | map(gsub("\\s+"; " ") | sub("^ +"; "") | .[0:200] | sub(" +$"; "")) | .[0:10]),
         checked_at: $checked_at
     }}' --args "$@"

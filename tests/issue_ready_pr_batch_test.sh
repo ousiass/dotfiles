@@ -66,6 +66,11 @@ check "11 件目以降を切り捨てる（先頭 10 件が残る）" '理由1 �
 out="$("$EMIT" 1 false $'改行を含む\n理由')"
 check "理由の改行は空白 1 つにして 1 行に収める" '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
 
+out="$("$EMIT" 1 false "  前後に空白  ")"
+check "理由の前後の空白は落とす" '前後に空白' "$(jq -r '.issue_ready.reasons[0]' <<<"$out")"
+out="$("$EMIT" 1 false "$(printf 'あ%.0s' $(seq 1 199)) 末尾")"
+check "200 字で切って末尾に空白が残らない" '199' "$(jq -r '.issue_ready.reasons[0] | length' <<<"$out")"
+
 fails "ready=true に理由を付けると失敗する（矛盾）" "$EMIT" 1 true "理由"
 fails "ready=false に理由が無いと失敗する（矛盾）" "$EMIT" 1 false
 fails "ready が true / false 以外だと失敗する" "$EMIT" 1 yes
@@ -94,6 +99,7 @@ check "attempt は数値で出る（文字列にしない）" 'number' \
 fails "未知の step は失敗する" "$PROGRESS" "$batch" review 1
 fails "batch が pr-batch/<日時> の形でないと失敗する" "$PROGRESS" 'main' ci 1
 fails "batch に JSON を壊す文字があると失敗する" "$PROGRESS" 'pr-batch/20261210-1002", "x": "' ci 1
+fails "batch の時刻が 5 桁だと失敗する" "$PROGRESS" pr-batch/20261210-10023 ci 1
 fails "attempt が整数でないと失敗する" "$PROGRESS" "$batch" ci one
 fails "attempt が負だと失敗する" "$PROGRESS" "$batch" ci -1
 fails "引数が足りないと失敗する" "$PROGRESS" "$batch" ci
@@ -115,6 +121,13 @@ for skill in issue-ready pr-batch; do
             ok "codex 側も実行できる: $skill/scripts/$name"
         else
             ng "codex 側に実行権限が無い: $skill/scripts/$name"
+        fi
+    done
+    for key in name description; do
+        if [[ "$(grep -m1 "^$key:" "$DOTFILES_DIR/.claude/skills/$skill/SKILL.md")" == "$(grep -m1 "^$key:" "$DOTFILES_DIR/.codex/skills/$skill/SKILL.md")" ]]; then
+            ok "claude/codex の frontmatter の $key が一致: $skill"
+        else
+            ng "claude/codex の frontmatter の $key が不一致: $skill"
         fi
     done
     if [[ "$(body "$DOTFILES_DIR/.claude/skills/$skill/SKILL.md")" == "$(body "$DOTFILES_DIR/.codex/skills/$skill/SKILL.md")" ]]; then

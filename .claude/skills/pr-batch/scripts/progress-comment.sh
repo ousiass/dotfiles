@@ -19,7 +19,7 @@ batch="$1"
 step="$2"
 attempt="$3"
 
-[[ "$batch" =~ ^pr-batch/[0-9]{8}-[0-9]{4,6}$ ]] || {
+[[ "$batch" =~ ^pr-batch/[0-9]{8}-([0-9]{4}|[0-9]{6})$ ]] || {
     echo "batch は pr-batch/<YYYYmmdd-HHMM[SS]> の形: $batch" >&2
     exit 2
 }
