@@ -12,6 +12,9 @@
 #   4. omp/skills の issue-ready・pr-batch が .claude 版と中身まで同じであること
 #      （omp 19.5.1 は ~/.claude/skills を読まず、omp/skills だけがスキルとして見つかる）。
 #   5. pr-batch の SKILL.md（.claude・.codex・omp）に、テストの skip・無効化・期待値を消さない旨があること。
+#   6. pr-batch の SKILL.md（.claude・.codex・omp）に、マージできない PR が残ったら、どの PR もマージせず
+#      `判断待ち` で止まり、PR ごとに「組から外してよいか」を聞くこと、答えが全部「外してよい」のときだけ
+#      外した PR を除いた同じ引数で新しく 1 回走らせること、が同じ文面で書かれていること。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -165,6 +168,25 @@ for v in .claude/skills .codex/skills omp/skills; do
     else
         ng "pr-batch にテスト保護の文が無い: $v"
     fi
+done
+
+# --- 6. pr-batch: マージできない PR が残ったら、どの PR もマージせず止めて「外してよいか」を聞く ----
+
+for v in .claude/skills .codex/skills omp/skills; do
+    f="$DOTFILES_DIR/$v/pr-batch/SKILL.md"
+    for phrase in \
+        'マージできない PR が 1 つでもあれば、**どの PR もマージせず、ほかを進めずに止める**' \
+        '「#<pr> を組から外してよいか」' \
+        'マージできない PR の**全部**に答えが出てから、1 回だけ決める' \
+        '外した PR を除いた**同じ引数**' \
+        '外した PR は開いたままにし、何もしない' \
+        '「外さない」が 1 つでもあれば、出し直さず、止まったままにする'; do
+        if grep -qF -- "$phrase" "$f"; then
+            ok "pr-batch に「${phrase}」がある: $v"
+        else
+            ng "pr-batch に「${phrase}」が無い: $v"
+        fi
+    done
 done
 
 exit "$fail"

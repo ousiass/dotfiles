@@ -4,6 +4,7 @@
 
 ### 🐛 Bug Fixes / バグ修正
 
+- Ask per PR before dropping unmergeable PRs in `pr-batch` / `pr-batch`（`.claude` / `.codex` / `omp/skills` の 3 版を同じ文面に）で、マージできない PR（ドラフト・fork・必須レビュー不足・ベース違い）が 1 つでもあれば、どの PR もマージせず `判断待ち` で止まり、最終報告の「聞きたいこと」に PR ごとに「組から外してよいか」と理由を書くようにした。全部に答えが出てから 1 回だけ決め、全部「外してよい」なら外した PR を除いた同じ引数で新しく 1 回走らせて残りを続ける（外した PR は開いたまま）。「外さない」が 1 つでもあれば出し直さず止まったまま。`tests/issue_ready_pr_batch_test.sh` に 3 版の文面の確認を追加
 - Remove the omp self-exit step from `merge-closeout` / `merge-closeout` から omp 自身がペインを終了する手順（`/exit` → `cd ~` → `clear`）と最終結果の「omp 終了」行を削除。ペインの終了は swarm-console の `pane_close`（窓口役）が行う。`.claude/CLAUDE.md` の完了報告にも「ペインの終了は窓口役がやる。自分ではせず、報告にも未実施と書かない」を追記し、`omp-instruction-card`・`pr-merge`・`omp/README.md` の終了処理への言及を整理
 
 ### ✨ New Features / 新機能
