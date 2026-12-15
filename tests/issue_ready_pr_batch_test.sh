@@ -15,6 +15,8 @@
 #   6. pr-batch の SKILL.md（.claude・.codex・omp）に、マージできない PR が残ったら、どの PR もマージせず
 #      `判断待ち` で止まり、PR ごとに「組から外してよいか」を聞くこと、答えが全部「外してよい」のときだけ
 #      外した PR を除いた同じ引数で新しく 1 回走らせること、が同じ文面で書かれていること。
+#   7. merge-sweep（.claude・.codex・omp）が 3 か所で同期し（3・4 と同じ検査）、元の PR に書かない・
+#      統合 PR をマージしない・Fixes / Closes を書かない・テストを消さない、が同じ文面で書かれていること。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -115,8 +117,13 @@ fails "引数が足りないと失敗する" "$PROGRESS" "$batch" ci
 # frontmatter（先頭の --- から次の --- まで）を除いた本文
 body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm' "$1"; }
 
-for skill in issue-ready pr-batch; do
+for skill in issue-ready pr-batch merge-sweep; do
     for f in "$DOTFILES_DIR/.claude/skills/$skill/scripts/"*.sh; do
+        if [[ ! -e "$f" ]]; then
+            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
+            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            continue
+        fi
         name="$(basename "$f")"
         if cmp -s "$f" "$DOTFILES_DIR/.codex/skills/$skill/scripts/$name"; then
             ok "claude/codex 一致: $skill/scripts/$name"
@@ -145,13 +152,18 @@ done
 
 # --- 4. .claude と omp/skills の同期 --------------------------------------------------------
 
-for skill in issue-ready pr-batch; do
+for skill in issue-ready pr-batch merge-sweep; do
     if diff -r "$DOTFILES_DIR/.claude/skills/$skill" "$DOTFILES_DIR/omp/skills/$skill" >/dev/null; then
         ok "claude/omp 一致: $skill"
     else
         ng "claude/omp が不一致: $skill"
     fi
     for f in "$DOTFILES_DIR/omp/skills/$skill/scripts/"*.sh; do
+        if [[ ! -e "$f" ]]; then
+            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
+            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            continue
+        fi
         if [[ -x "$f" ]]; then
             ok "omp 側も実行できる: $skill/scripts/$(basename "$f")"
         else
@@ -189,6 +201,38 @@ for v in .claude/skills .codex/skills omp/skills; do
             ng "pr-batch に「${phrase}」が無い: $v"
         fi
     done
+done
+
+# --- 7. merge-sweep: 元の PR に書かず、統合 PR をマージせず、テストを消さない ------------------------
+
+for v in .claude/skills .codex/skills omp/skills; do
+    f="$DOTFILES_DIR/$v/merge-sweep/SKILL.md"
+    for phrase in \
+        'git merge --signoff --no-ff' \
+        'git push origin HEAD:refs/heads/<branch>' \
+        '**元の PR のブランチには push しない・書き換えない。**' \
+        '元の PR へのコメント・レビューへの返信・スレッドの resolve・close もしない' \
+        '**統合 PR をマージしない。**' \
+        '**`Fixes` / `Closes` / `Resolves` は書かない**' \
+        '**全部の PR が外れたら、worktree もブランチも PR も作らず、状態 `判断待ち` で止める**' \
+        'テストの skip・無効化・期待値を消すこともしない' \
+        'CI・ジョブの再実行をしない' \
+        '統合 PR のマージ後に、呼び出し元が利用者の OK をもらってから close する'; do
+        if grep -qF -- "$phrase" "$f"; then
+            ok "merge-sweep に「${phrase}」がある: $v"
+        else
+            ng "merge-sweep に「${phrase}」が無い: $v"
+        fi
+    done
+done
+
+# pr-batch の中身は変えない（merge-sweep は別のスキル）。merge-sweep が pr-batch の「ベースへ直接マージ」を持ち込まない。
+for v in .claude/skills .codex/skills omp/skills; do
+    if grep -qF 'git push origin HEAD:refs/heads/<base>' "$DOTFILES_DIR/$v/merge-sweep/SKILL.md"; then
+        ng "merge-sweep がベースへ直接 push している: $v"
+    else
+        ok "merge-sweep はベースへ直接 push しない: $v"
+    fi
 done
 
 exit "$fail"
