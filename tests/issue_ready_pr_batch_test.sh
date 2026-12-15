@@ -119,7 +119,11 @@ body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0
 
 for skill in issue-ready pr-batch merge-sweep; do
     for f in "$DOTFILES_DIR/.claude/skills/$skill/scripts/"*.sh; do
-        [[ -e "$f" ]] || continue # merge-sweep は補助スクリプトを持たない
+        if [[ ! -e "$f" ]]; then
+            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
+            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            continue
+        fi
         name="$(basename "$f")"
         if cmp -s "$f" "$DOTFILES_DIR/.codex/skills/$skill/scripts/$name"; then
             ok "claude/codex 一致: $skill/scripts/$name"
@@ -155,7 +159,11 @@ for skill in issue-ready pr-batch merge-sweep; do
         ng "claude/omp が不一致: $skill"
     fi
     for f in "$DOTFILES_DIR/omp/skills/$skill/scripts/"*.sh; do
-        [[ -e "$f" ]] || continue # merge-sweep は補助スクリプトを持たない
+        if [[ ! -e "$f" ]]; then
+            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
+            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            continue
+        fi
         if [[ -x "$f" ]]; then
             ok "omp 側も実行できる: $skill/scripts/$(basename "$f")"
         else
