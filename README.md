@@ -29,8 +29,9 @@ Ubuntu / macOS 両対応の個人用設定ファイル群。複数マシン間�
 ├── tmux/               # → ~/.config/tmux
 ├── gh-dash/            # → ~/.config/gh-dash (GitHub Dashboard CLI)
 ├── herdr/              # → ~/.config/herdr (エージェント向けターミナルマルチプレクサ、tmux 準拠 keybinding)
-├── systemd/            # → ~/.config/systemd/user（週次の自動掃除 timer / service）
-├── tests/              # cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh の回帰テスト（make test。macOS 標準の bash 3.2 と BSD コマンドでも動く書き方）
+├── systemd/            # → ~/.config/systemd/user（週次の自動掃除 timer / service、swarm-console の service）
+├── tests/              # cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install の回帰テストと bash 3.2 可搬性テストと、スキルに omp 自身への /exit 指示が無いことのテスト、evals/ の dry 配線テスト（make test。macOS 標準の bash 3.2 と BSD コマンドでも動く書き方。CI の `test` ジョブが ubuntu-latest と macos-latest の両方で実行する）
+├── evals/              # エージェント構成変更のための e2e eval 基盤（#56 Phase 0。`evals/README.md`）。モデルを呼ばない dry モードで配線を確かめられる
 └── fish/               # → ~/.config/fish
     ├── config.fish
     ├── fish_plugins
@@ -128,7 +129,7 @@ $EDITOR .env
      - サブエージェントは `omp/agents/`（develop / review）→ `~/.omp/agent/agents/`。
        omp は `.claude/agents` を意図的にスキップする（frontmatter 契約が別物）ため専用の実体を置く。
        モデルは定義側に書かず `modelRoles` の `@task` / `@slow` で解決する
-     - スキルは `omp/skills/`（sweep / impl 系と、そこから呼ばれるレビュー・生成系 26 個）→ `~/.omp/agent/skills/`。
+     - スキルは `omp/skills/`（sweep / impl 系と、そこから呼ばれるレビュー・生成系、`merge-chain` / `pr-report` / `pr-merge` / `ci-rerun-watch` など 36 個）→ `~/.omp/agent/skills/`。
        `sweep-common` は `SKILL.md` を持たない共有リファレンスでスキルとしては登録されないが、
        各スキルから `../sweep-common/<file>` の相対パスで参照されるため同じ階層に置く
        omp の native provider (priority 100) が claude provider (80) より優先されるため同名を上書きし、
@@ -169,6 +170,7 @@ $EDITOR .env
 ./install.sh cursor          # cursor_cli と同じ alias
 ./install.sh fugu gemini_cli # 複数指定可
 ./install.sh omp_jev         # omp-jev-compaction プラグインだけ再同期（TYPESAFE_API_KEY 必須）
+./install.sh swarm_console   # = make swarm-console。バイナリの配置と systemd 登録だけ（Linux x86_64 のみ）
 ```
 
 未定義の名前を渡すとエラー終了する（誤入力を握りつぶさない）。
@@ -240,6 +242,33 @@ bash ~/dotfiles/reset-tools.sh
 - `CLAUDECODE=1` / `CODEX_THREAD_ID` / `CURSOR_AGENT` を検出して各エージェントのセッション中は自動的に拒否
 - 削除対象: uv / bun (codex/gemini 含む) / Codex CLI standalone package / rustup / fnm + Node / Go / Claude Code / Cursor CLI
 - 削除しないもの: fish/tmux/neovim/git, ~/.env, ~/.claude のデータ, ~/.cursor のデータ, シンボリックリンク
+
+## swarm-console
+
+[ousiassllc/swarm-console](https://github.com/ousiassllc/swarm-console)（tmux 上の AI エージェントを MCP で見る・操作する常駐サーバー）を、バイナリの配置から systemd のユーザーサービス登録まで入れる。対象は Linux（linux/amd64）だけで、macOS と arm64 ではスキップする。`./install.sh` の一部として走り、これだけを入れたいときは `make swarm-console`。何度実行しても安全。
+
+- **バイナリ**: 最新リリースの `swarm-console_<版>_linux_amd64` と `SHA256SUMS` を取得し、sha256 が合ったときだけ `~/bin/swarm-console/swarm-console` に通常ファイル（実行権限つき）として置く。合わなければ何も置かず失敗する。シンボリックリンクにはしない（自己更新が、この場所の通常ファイルを入れ替えるため）
+- **更新**: すでに置いてあればスキップして再ダウンロードしない。更新は本体の自己更新に任せる（`update.sh` の対象外）
+- **サービス**: `systemd/swarm-console.service`（`ousiassllc/swarm-console` の `deploy/swarm-console.service` と同じ）を `~/.config/systemd/user/` にシンボリックリンクし、`daemon-reload` → `enable` → `loginctl enable-linger` まで行う。linger は有効済みなら何もせず、権限が無ければ警告だけ出して続ける（パスワードは聞かない）。`~/.config/swarm-console/config.toml` があれば `enable --now`、無ければ起動せず設定の手順を表示する
+- **PATH**: `~/bin/swarm-console` そのものを `fish/conf.d/paths.fish` と `shell/paths.sh` で PATH に足す（`~/bin` にリンクは張らない）
+
+### 設定とトークン（マシンごと・秘密。dotfiles には入れない）
+
+`config.toml` とトークン（`tokens.toml`）は `~/.config/swarm-console/` に作る。マシンごとに違い、トークンは秘密なので dotfiles では管理しない。次のどちらかで `config.toml` を作ってから、トークンを発行して起動する。
+
+```bash
+# 1a. 対話型（端末が要る）
+~/bin/swarm-console/swarm-console setup
+# 1b. または ~/.config/swarm-console/config.toml を手で書く（listen_addr = "<tailscale ip -4 の値>:48120" が必須）
+
+# 2. クライアントごとにトークンを発行（平文は 1 度しか表示されない。ops か report）
+~/bin/swarm-console/swarm-console token add <名前> --scope ops
+
+# 3. 起動（動いているサービスに設定を反映するときは restart）
+systemctl --user start swarm-console
+```
+
+キーの一覧と手書きの詳細は上流の [README](https://github.com/ousiassllc/swarm-console#設定) を参照。
 
 ## ディスク掃除
 
@@ -323,9 +352,18 @@ make runner-setup
 - **権限**: ディレクトリの作成・`chown`・Linux の依存パッケージ・サービス化（Linux の `svc.sh`）は root（sudo）。取得・展開・`gh`・`config.sh` は runner ユーザーで実行する（`config.sh` は root を拒否し、`gh` の認証も runner ユーザーのもの）。macOS の `svc.sh` は従来どおり runner ユーザー。
 - **前提**: runner ユーザーの `gh` が org の runner を登録できる権限（`admin:org`）で認証済みであること。足りなければ、Linux は sudoers・apt を触る前に、macOS は 2/5（brew でツールを入れた直後。colima を起動して待つ前）に、入れ方・ログイン方法を案内して止まる。`gh` が PATH に無い場所にあるときは `RUNNER_GH_BIN=/path/to/gh` で指す（`sudo bash runner-host-setup.sh` で直接実行するとき）。なお `gh auth status` は scope まで見ないので、scope 不足は登録時（403）まで分からない。
 
-runner のユーザー・ディレクトリ・登録先は変数で上書きできる。既定は sudo を呼び出したユーザーと、そのホーム配下の `actions-runner`、org `ousiassllc`、runner 名はホスト名（`hostname -s`）、runner group は `Default`。
+runner のユーザー・ディレクトリ・登録先は変数で上書きできる。既定は sudo を呼び出したユーザーと、そのホーム配下の `actions-runner`、runner 名はホスト名（`hostname -s`）、runner group は `Default`。**登録先の org には既定が無い**（黙って特定の org に登録しない）。基本は、実行時に gh で取った一覧から番号で選ぶ。
+
+- **端末から実行したとき（基本）**: gh の認証ユーザーが登録できる org（`gh api user/memberships/orgs` のうち owner = `role: admin` のもの。決め打ちしない）を番号つきで出し、番号で選ぶ。選ぶと「この org に、この名前・group で登録します」と確認し、`y` のときだけ進む（`n` や、初期選択が無いときの空 Enter は何も登録せずに止まる）。Linux は sudoers や apt に触る前、macOS は 2/5（gh が入った直後）に聞く。環境変数 `RUNNER_ORG` を付けていれば、その org に印が付いて初期選択になり、番号を空にして Enter で採用できる（別の番号を選べば上書きできる）。`RUNNER_ORG` が一覧に無い org（owner 以外の権限で登録できる org など）でも、末尾に足して選べる
+- **端末が無いとき**（CI・パイプ入力など）: `RUNNER_ORG=<org>` を付けたときだけ、一覧も確認も出さずにその org で登録する（この場合だけの逃げ道）。付けていなければ、登録せずにエラーで止まり、指定方法を表示する
+- 設定ファイル（`~/.env` など）から org・名前・group を読むことはしない（自動決定しない）
+- `.runner` がある（登録済みの）ホストの再実行には org は要らない
+
+限界: 一覧は owner の org だけなので、owner 以外の権限で登録できる org は一覧に出ない。その org は `RUNNER_ORG` で指定する。
 
 ```bash
+make runner-setup                  # 端末なら gh の一覧から番号で選ぶ（端末が無ければ、RUNNER_ORG が無いのでエラーで止まる）
+make runner-setup RUNNER_ORG=my-org   # 端末なら my-org が初期選択（Enter で採用）。端末が無ければこの org でそのまま登録
 make runner-setup RUNNER_USER=ci-runner RUNNER_DIR=/opt/runners/foo
 make runner-setup RUNNER_ORG=my-org RUNNER_NAME=my-mac RUNNER_GROUP=Default
 make runner-setup RUNNER_REPLACE=1   # 同名の runner が org にあるとき、置き換えて登録する（既定は置き換えない）

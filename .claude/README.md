@@ -52,6 +52,10 @@ graph TD
 | `/spec-to-hugo` | 既存の仕様書ディレクトリをHextraテーマのHugoサイトに変換。Mermaid図ズーム・PDF埋め込み・Netlifyデプロイ対応 |
 | `/design-spec` | 対話的にデザイン仕様書（UI/UX）を作成・既存ドキュメントに追記 |
 | `/design-review` | UIコンポーネントのデザイン品質をレビューし、Issueまたはレポートとして生成 |
+| `/ousiass-design-guide` | 仕様書・docs に Ousiass 共通デザインガイド（brand-guide）を参照として取り込む。トークンは名前で参照し、ガイドにない部品は使わない。`design-spec` の土台 |
+| `/ousiass-design-check` | 実装・PR・画面が Ousiass 共通デザインガイドに沿っているかを確認しカテゴリ別（C/T/S/I/M/O/B）Issue またはレポートにする。`design-review` は置き換えず、ガイド準拠に特化 |
+| `/ousiass-design-check-split` | `/ousiass-design-check` の並列版（単体でも使え、`/ousiass-design-sweep-split` の check 部品）。同じ基準・Issue 形式で、色 / 文字と形 / UI 部品 / 重なり・動き・アイコンの 4 グループを並列 agent で確認し、全項目の確認状況（coverage）を返させて読み飛ばしを防ぐ。基準は `ousiass-design-check` を参照（複製しない） |
+| `/ui-trim` | 冗長なUI要素・文言を検出し、削除・簡潔化・ヘルプ移動の提案をIssue化（実装は `/impl`）。`design-review` とは別観点 |
 | `/design-request` | デザインを見ながら対話で変更要望をまとめ、構造化されたIssueを作成 |
 | `/design-fix` | デザインレビューやデザイン変更Issueの指摘を修正し、デザイン検証付きでPRを作成 |
 | `/rfp` | 対話形式でヒアリングし、構造化されたRFP（提案依頼書）をMarkdownで作成 |
@@ -84,6 +88,8 @@ graph TD
 | `/refine-git` | **PR の差分のみ**を対象に review→修正→再review を反復し critical/major=0 ∧ minor≤閾値 まで研磨後、CI 緑を待ってマージ + Issue close まで実行（`--no-merge` で研磨のみ）。実装 PR の研磨はこちらが既定 |
 | `/refine` | **リポジトリ全体**を対象に同じループを回し、修正を 1 本の PR にまとめる。小〜中規模リポジトリの一括クリーンアップ用 |
 | `/refine-sweep` | 全コードベースに対して 4 観点 review→fix→PR→merge を反復し critical/major/minor をゼロまで磨く（`--no-minor` で軽量モード）。仕様書のドメイン軸で並列 PR。spinoff も自動 `/issue-sweep` 委譲で実装まで完了 |
+| `/ousiass-design-sweep` | `/ousiass-design-check` → `/design-fix` を、指摘が 0 件（2 回連続）になるまで自律で反復。対象ファイルが重ならない Issue は fix を並列、重なるものは 1 worktree で直列。最後の check のあと、溜まったスコープ外（spinoff）を起票するだけでなく実装まで行って終わる（実装後の再 check なし）。`--single-pr` / `--multi-pr`、`--abort` は `issue-sweep` と同じ |
+| `/ousiass-design-sweep-split` | `/ousiass-design-sweep` の check を観点別（4 グループ）の並列 agent にした試作版。差分だけを持ち、fix・判定・spinoff 実装は `/ousiass-design-sweep` のとおり。coverage で確認漏れを検出する |
 | `/doc-drift` | ドキュメントと実装コードの整合性をチェックし、乖離レポートを生成 |
 | `/doc-drift-git` | gitリモートとの差分を対象にドキュメントとコードの整合性チェック |
 | `/spec-audit-git` | gitリモートとの差分を対象に仕様乖離・TODO・スキップテストを検知（`--report-only` で Issue 化なし） |
@@ -97,7 +103,10 @@ graph TD
 | `/omp-done-check` | omp の完了報告を、`gh pr view` / `gh pr checks` で head と CI を確かめてから ✅ にして悠太さんへ報告 |
 | `/omp-intake-check` | ほかのボットからの omp 依頼を、送る前に 5 項目で確認。決まっていない点は依頼元へ差し戻し |
 | `/omp-instruction-card` | omp のペインへ、指示の全文を見せて確認を取り、貼り付け・Enter・Working 確認まで行う |
-| `/merge-closeout` | PR のマージ確認 → マージコミットでマージ → 対象 Issue の close → omp の終了処理 |
+| `/merge-closeout` | `<PR> [--close "#12 #13"] [--head <SHA>] [--yes]`。マージ確認 → マージコミットでマージ → `--close` の Issue だけ close（無ければ close しない）→ state 確認 → omp の終了処理 |
+| `/issue-ready` | `#<番号> [--json]`。Issue が実装にそのまま進められるか（レディか）を、目的・受け入れ条件・範囲（バグは再現手順・期待する動き・実際の動き）と仕様書との合致で判定し、`--json` では最後の 1 行に `{"issue_ready": {…}}` を返す。質問せず、Issue・ラベル・リポジトリには何も書かない。Nefos Base がヘッドレスで呼ぶ |
+| `/pr-batch` | `#<pr>… [--review fix\|ai] [--base <base>] [--max-fix <N>]`。開いている PR を、指摘の対応 → コンフリクト解消 → `pr-batch/<日時>` に集める → CI を 1 回 → ベースへマージコミットでマージ → 各 PR がマージ済みか確認 → まとめのブランチを削除、まで無人で進める。マージできない PR（ドラフト・fork・必須レビュー不足・ベース違い）が 1 つでもあれば、どの PR もマージせず `判断待ち` で止まり、PR ごとに「組から外してよいか」を聞く（全部「外してよい」なら、外した PR を除いた同じ引数で呼び出し元が新しく 1 回走らせる）。直しの回数が上限を超える・テストを消すしか無い・利用者の操作が要るときも、どの PR もマージせず `判断待ち` で止まる。各段階で PR に進み具合のコメントを付ける。Nefos Base が呼ぶ |
+| `/merge-sweep` | `#<pr>… [--base <base>] [--max-fix <N>]`。開いている複数の PR を、最新の `origin/<base>` から切った `merge-sweep/<日時>` へ 1 本ずつ（レビュー → `git merge --signoff --no-ff` → コンフリクト解消 → 直し）取り込み、ベースへ統合 PR を 1 本出して CI の全ジョブが終わるまで待つ。元の PR のブランチには書かず、コメント・返信・resolve・close もしない。統合 PR はマージしない。入れないほうがいい PR（ドラフト・ベース違い・レビューで危ない・両方の意図を残せないコンフリクト）は組から外して続け、報告に理由を残す。マージ後に閉じる候補として、取り込んだ元の PR の番号を最終報告に並べる（元の PR は統合 PR のマージ後に呼び出し元の Base が閉じる）。最初の PR を取り込めた時点で統合 PR をドラフトで作り、`<!-- nefos-base:merge-sweep:progress -->` で始まる進み具合のコメントを 1 件だけ作って段階（`stage`: `reviewing`・`merging`・`resolving-conflict`・`fixing`・`local-checks`・`ci-waiting`・`ci-fixing`・`ready`・`needs-decision`・`failed`）が変わるたびに同じコメントを書き換え、止まるとき（`ready`・`needs-decision`・`failed`）に `<!-- nefos-base:merge-sweep:result -->` の最終報告のコメントを足す（`ready` ならドラフトを解除。全部外れたら PR を作らず `status` が `no-pr` の JSON を最終報告にだけ載せる）。`pr-batch`（各 PR のブランチを直してベースへ直接マージ）とは別 |
 | `/retro` | ミスの型を 1 行ずつ記録し、月 1 回見直して同じ型が 2 回以上なら dotfiles の Issue にする |
 
 ### メタ（スキル管理）
@@ -116,6 +125,9 @@ Task ツールの `subagent_type` で指定して使うカスタムエージェ�
 |-------------|------|
 | `develop` | 最小限のコード変更を実装する。Claude Code は opus、Cursor は `.cursor/agents` で親継承 |
 | `review` | 読み取り専用レビュー。モデル方針は `develop` と同じ |
+
+エージェントの構成（`impl` の Plan → develop → review など）を変えるときは、先に `evals/`（リポジトリ直下）の e2e eval で基準値を取り、1 変更ずつ比べる。
+`claude -p` と `omp -p` の両方で動き、モデルを呼ばない dry モードで配線を確かめられる。使い方は `evals/README.md`。
 
 ## ツール (`tools/`)
 
