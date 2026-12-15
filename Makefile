@@ -23,10 +23,10 @@ fugu: ## Fugu だけ単独でインストール（~/.env の SAKANA_API_KEY を�
 swarm-console: ## swarm-console だけ単独でインストール（~/bin/swarm-console に sha256 照合して配置 → systemd ユーザーサービス登録。config.toml が無ければ起動せず手順を表示。配置済みならバイナリは触らない）
 	./install.sh swarm_console
 
-runner-setup: ## GitHub Actions self-hosted runner ホストをセットアップ（runner 本体の取得・登録とサービス化まで。.path が PATH の正。sudo 必須。登録先の org に既定は無く、端末なら gh の一覧から番号で選ぶ（RUNNER_ORG=<org> は初期選択）。端末が無ければ RUNNER_ORG=<org> が必須で、無いと止まる。RUNNER_USER / RUNNER_DIR / RUNNER_NAME / RUNNER_GROUP / RUNNER_REPLACE でも上書き可。Linux と Apple Silicon の macOS）
-	sudo env RUNNER_USER="$(RUNNER_USER)" RUNNER_DIR="$(RUNNER_DIR)" RUNNER_ORG="$(RUNNER_ORG)" RUNNER_NAME="$(RUNNER_NAME)" RUNNER_GROUP="$(RUNNER_GROUP)" RUNNER_REPLACE="$(RUNNER_REPLACE)" bash ./runner-host-setup.sh
+runner-setup: ## GitHub Actions self-hosted runner ホストをセットアップ（runner 本体の取得・登録とサービス化まで。.path が PATH の正。sudo 必須。登録先の org に既定は無く、端末なら gh の一覧から番号で選ぶ（RUNNER_ORG=<org> は初期選択）。端末が無ければ RUNNER_ORG=<org> が必須で、無いと止まる。RUNNER_USER / RUNNER_DIR / RUNNER_NAME / RUNNER_GROUP / RUNNER_REPLACE でも上書き可。macOS は XCODE_APP（Xcode.app の場所）も可。Linux と Apple Silicon の macOS）
+	sudo env RUNNER_USER="$(RUNNER_USER)" RUNNER_DIR="$(RUNNER_DIR)" RUNNER_ORG="$(RUNNER_ORG)" RUNNER_NAME="$(RUNNER_NAME)" RUNNER_GROUP="$(RUNNER_GROUP)" RUNNER_REPLACE="$(RUNNER_REPLACE)" XCODE_APP="$(XCODE_APP)" bash ./runner-host-setup.sh
 
-runner-tools: ## runner のジョブが使うツール（macOS は brew で colima/docker/fnm/gh/jq など）の足りないものだけ入れる。sudo 不要・何度でも可
+runner-tools: ## runner のジョブが使うツール（macOS は brew で colima/docker/fnm/gh/jq/ruby@3.4 など。Xcode.app があれば xcode-select の切り替えとライセンス同意も sudo -n で試す）の足りないものだけ入れる。何度でも可
 	./runner-tools-install.sh
 
 clean: ## キャッシュ類を掃除（消しても再生成されるものだけ）
