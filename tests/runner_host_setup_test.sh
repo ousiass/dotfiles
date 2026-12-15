@@ -115,6 +115,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
     -u) export STUB_ID_U=501; shift 2 ;;
     -H) export HOME="$STUB_HOME"; shift ;;
+    -n) shift ;;
     *) break ;;
     esac
 done
@@ -250,6 +251,7 @@ echo "     0 valid identities found"
 EOF
 stub "$stubs/xcode-select" <<'EOF'
 #!/bin/bash
+echo "xcode-select $*" >>"$STUB_LOG"
 [ -n "${STUB_NO_CLT:-}" ] && exit 2
 echo /Library/Developer/CommandLineTools
 EOF
@@ -343,13 +345,48 @@ stub "$fnm_bin/node" <<'EOF'
 exit 0
 EOF
 cp "$fnm_bin/node" "$fnm_bin/npx"
+# iOS ビルドの前提（Xcode / Ruby 3.x / bundler / bun）。ruby / bundle / xcodebuild の挙動は、env -i でも残る
+# $HOME 配下の目印ファイルで切り替える（.stub-ruby-version / .stub-no-bundle / .stub-xcodebuild-fail）。
+stub "$fnm_bin/ruby" <<'EOF'
+#!/bin/sh
+cat "$HOME/.stub-ruby-version" 2>/dev/null || echo "ruby 3.4.1 (stub)"
+EOF
+stub "$fnm_bin/bundle" <<'EOF'
+#!/bin/sh
+[ ! -e "$HOME/.stub-no-bundle" ] || exit 127
+echo "Bundler version 2.6.2 (stub)"
+EOF
+stub "$fnm_bin/bun" <<'EOF'
+#!/bin/sh
+echo "1.2.3"
+EOF
+stub "$fnm_bin/xcodebuild" <<'EOF'
+#!/bin/sh
+[ ! -e "$HOME/.stub-xcodebuild-fail" ] || { echo "xcode-select: error: tool 'xcodebuild' requires Xcode" >&2; exit 1; }
+echo "Xcode 99.0 (stub)"
+EOF
+# tools-install（root の PATH 側）の xcodebuild -license check / accept も同じスタブで通す
+cp "$fnm_bin/xcodebuild" "$stubs/xcodebuild"
 
 # 守り: runner の安定 PATH で docker / cc / node がスタブに解決されること。ここが崩れると、
 # 本物の Homebrew がある Mac だけでテストが落ちる（Linux や擬似環境では気づけない）。
-for cmd in docker cc node npx; do
+for cmd in docker cc node npx ruby bundle bun xcodebuild; do
     resolved=$(uname() { echo Darwin; }; env -i PATH="$(runner_stable_path "$home")" "$BASH" --noprofile --norc -c "command -v $cmd")
     check_eq "runner の安定 PATH で $cmd はスタブに解決される（本物の /opt/homebrew/bin より先）" "$fnm_bin/$cmd" "$resolved"
 done
+
+# 安定 PATH を実際に解決して、brew の Ruby が /usr/bin のシステムの Ruby（2.6）より先に見えること。
+# 本物の /opt/homebrew・/usr/bin には触れないよう、PATH の該当 2 要素をテスト用ディレクトリに置き換える。
+ruby_bin_dir=$(runner_ruby_bin_dir)
+mkdir -p "$tmp/brew-ruby-bin" "$tmp/system-ruby-bin"
+printf '#!/bin/sh\necho brew-ruby\n' >"$tmp/brew-ruby-bin/ruby" && chmod +x "$tmp/brew-ruby-bin/ruby"
+printf '#!/bin/sh\necho system-ruby-2.6\n' >"$tmp/system-ruby-bin/ruby" && chmod +x "$tmp/system-ruby-bin/ruby"
+order_path=$(runner_stable_path "$tmp/no-such-home") # home 配下（fnm の ruby スタブなど）を拾わない
+order_path=${order_path//:"$ruby_bin_dir":/:"$tmp/brew-ruby-bin":}
+order_path=${order_path//:\/usr\/bin:/:"$tmp/system-ruby-bin":}
+check_match "安定 PATH の解決: brew の Ruby の置換が効いている" ":$tmp/brew-ruby-bin:" ":$order_path:"
+check_match "安定 PATH の解決: /usr/bin の置換が効いている"   ":$tmp/system-ruby-bin:" ":$order_path:"
+check_eq "安定 PATH の解決: ruby は brew の Ruby（システムの /usr/bin の Ruby より先）" "$tmp/brew-ruby-bin/ruby" "$(env -i PATH="$order_path" "$BASH" --noprofile --norc -c 'command -v ruby')"
 
 # --- runner ディレクトリ: 登録済み（.runner）と、macOS の svc.sh を模したスタブ ----------
 echo '{}' >"$runner_dir/.runner"
@@ -386,9 +423,11 @@ esac
 exit 0
 EOF
 
+# RUNNER_ORG は既定を持たないので、ケースごとの指定が無ければ test-org にする（個別のケースで上書きできる）。
+# 標準入力は /dev/null（端末ではない = 対話できない環境）。対話するケースは run_setup_tty を使う。
 run_setup() { # run_setup [VAR=value ...] : 出力を ${out}、終了コードを $rc に入れる
     # RUNNER_BREW_PATHS="" で、実機の /opt/homebrew の本物の brew を拾わないようにする（個別のケースで上書きできる）。
-    out=$(env PATH="$stubs:$PATH" RUNNER_USER=ci SUDOERS_FILE="$tmp/sudoers-github-runner" RUNNER_BREW_PATHS="" "$@" bash "$SETUP" 2>&1)
+    out=$(env PATH="$stubs:$PATH" RUNNER_USER=ci SUDOERS_FILE="$tmp/sudoers-github-runner" RUNNER_BREW_PATHS="" RUNNER_ORG=test-org XCODE_APP="$tmp/Xcode.app" "$@" bash "$SETUP" 2>&1 </dev/null)
     rc=$?
 }
 
@@ -444,11 +483,12 @@ check_eq    "RUNNER_BREW_PATHS の先に brew がある: 成功する" 0 "$rc"
 check_match "RUNNER_BREW_PATHS の先に brew がある: その brew を使う" "brew services start colima" "$(cat "$STUB_LOG")"
 
 # 足りない brew パッケージは、runner ユーザーとして brew install で入れる（入っているものは飛ばす）。
-run_setup STUB_BREW_MISSING="colima docker-buildx"
+run_setup STUB_BREW_MISSING="colima docker-buildx ruby@3.4"
 check_eq    "brew パッケージ不足: 成功する"                0 "$rc"
 check_eq    "brew パッケージ不足: colima を入れる"          1 "$(calls 'brew install colima$')"
 check_eq    "brew パッケージ不足: docker-buildx を入れる"   1 "$(calls 'brew install docker-buildx$')"
 check_eq    "brew パッケージ不足: そろっている docker は入れない" 0 "$(calls 'brew install docker$')"
+check_eq    "brew パッケージ不足: ruby@3.4 を入れる"        1 "$(calls 'brew install ruby@3.4$')"
 
 # 入れるのに失敗したものがあれば、サービス化まで進まず止まる
 : >"$STUB_LOG"
@@ -492,6 +532,8 @@ check_match "macOS: 3/5 で docker info が通ったと表示する"           "
 check_match "macOS: 5/5 で docker info が通る"                       "OK: ci で docker info が通る" "$out"
 check_no_match "macOS: 5/5 で docker / buildx / compose の NG が出ない" "NG: docker" "$out"
 check_match "macOS: 5/5 で docker compose version を確かめる"        "docker compose version" "$(cat "$STUB_LOG")"
+check_no_match "macOS: 5/5 で iOS ビルドの前提の NG が出ない" "NG: " "$out"
+check_eq    "macOS: ruby@3.4 は入っているので brew install しない" 0 "$(calls 'brew install ruby@3.4$')"
 check_eq    "macOS: svc.sh install を 1 回呼ぶ"   1 "$(calls 'svc.sh install')"
 check_eq    "macOS: svc.sh start を 1 回呼ぶ"     1 "$(calls 'svc.sh start')"
 check_eq    ".path は macOS の安定 PATH"          "$(runner_stable_path "$home")" "$(<"$runner_dir/.path")"
@@ -564,6 +606,56 @@ check_eq    "ラベルが前方一致の別 runner: 再起動と取り違えな�
 run_setup STUB_UNAME_M=x86_64 STUB_ARM64=1
 check_eq       "Rosetta: 成功する"          0 "$rc"
 check_no_match "Rosetta: 対象外にしない"    "対象外です" "$out"
+
+# --- iOS ビルドの前提（Xcode の切り替え・Ruby 3.x・bundler）。runner_ruby_bin 等は runner-path-guard.sh の値 ---
+# 既定（run_setup）は Xcode 本体が無いホスト: xcodebuild は確認せず表示だけにし、NG にしない。
+: >"$STUB_LOG"
+run_setup
+check_eq       "Xcode 本体無し: 成功する"                 0 "$rc"
+check_match    "Xcode 本体無し: xcodebuild は確認しないと表示する" "Xcode 本体が無いホスト" "$out"
+check_no_match "Xcode 本体無し: NG にしない"              "NG: xcodebuild" "$out"
+check_eq       "Xcode 本体無し: xcode-select を切り替えない" 0 "$(calls 'sudo -n xcode-select -s')"
+check_match    "5/5: ruby 3.x が .path の PATH で見える"   "OK: ruby 3.4.1" "$out"
+check_match    "5/5: bundler が .path の PATH で見える"    "OK: Bundler version" "$out"
+check_match    "5/5: bun が .path の PATH で見える"        "OK: bun 1.2.3" "$out"
+
+# Xcode 本体があれば、XCODE_APP が tools-install まで届き、そこへ切り替える（sudo は環境変数を引き継がない）
+mkdir -p "$tmp/Xcode.app"
+: >"$STUB_LOG"
+run_setup
+check_eq       "Xcode 本体あり: 成功する"                 0 "$rc"
+check_eq       "Xcode 本体あり: 本体へ sudo -n で切り替える" 1 "$(calls "sudo -n xcode-select -s $tmp/Xcode.app/Contents/Developer\$")"
+check_match    "Xcode 本体あり: 5/5 で xcodebuild -version が通る" "Xcode 99.0" "$out"
+check_no_match "Xcode 本体あり: NG が出ない"              "NG: xcodebuild" "$out"
+
+# xcodebuild が動かなければ NG を出す（サービス化までは進む）
+: >"$home/.stub-xcodebuild-fail"
+run_setup
+check_eq       "xcodebuild 不調: 成功する（NG は表示だけ）" 0 "$rc"
+check_match    "xcodebuild 不調: NG と直し方を出す"        "NG: xcodebuild が動きません" "$out"
+rm -f "$home/.stub-xcodebuild-fail"
+
+# Ruby が 3.x でない（システムの 2.6 が先に見える）・bundler が動かない・bun が無い: NG を出す
+echo "ruby 2.6.10p210 (2022-04-12 revision 67958) [universal.arm64e-darwin25]" >"$home/.stub-ruby-version"
+run_setup
+check_match    "ruby 2.x: NG を出す"                       "NG: .path の PATH の ruby が 3.x ではありません" "$out"
+check_no_match "ruby 2.x: OK とは言わない"                 "OK: ruby" "$out"
+rm -f "$home/.stub-ruby-version"
+: >"$home/.stub-no-bundle"
+run_setup
+check_match    "bundler 不調: NG を出す"                   "NG: .path の PATH で bundle が動きません" "$out"
+rm -f "$home/.stub-no-bundle"
+mv "$fnm_bin/bun" "$tmp/bun.stub"
+run_setup
+check_match    "bun 無し: NG を出す"                       "NG: .path の PATH で bun が動きません" "$out"
+mv "$tmp/bun.stub" "$fnm_bin/bun"
+rm -rf "$tmp/Xcode.app"
+
+# .path は brew の Ruby を、システムの Ruby（/usr/bin）と Homebrew の bin より前に持つ
+path_value=":$(<"$runner_dir/.path"):"
+check_match    ".path に brew の Ruby を含む"              ":$(runner_ruby_bin_dir):" "$path_value"
+check_match    ".path: brew の Ruby は /usr/bin より前"    "$(runner_ruby_bin_dir):" "${path_value%%:/usr/bin:*}:"
+check_match    ".path: brew の Ruby は /opt/homebrew/bin より前" "$(runner_ruby_bin_dir):" "${path_value%%:/opt/homebrew/bin:*}:"
 
 # --- plist が想定と違うときは壊さずに止まる ----------------------------------------
 rm -f "$runner_dir/.service"
@@ -756,6 +848,16 @@ case "$1 $2" in
     [ -z "${STUB_GH_FAIL:-}" ] || { echo "gh: HTTP 403" >&2; exit 1; }
     jq -n --arg t "$STUB_TOKEN" '{token:$t, expires_at:"2099-01-01T00:00:00Z"}' | { [ "$5" = --jq ] && jq -r "$6" || cat; }
     ;;
+"api --paginate")
+    # runner を登録できる org の一覧（所属）。本番と同じ URL でないと失敗させ、--jq の絞り込みは本物の jq で評価する。
+    # STUB_MEMBERSHIPS="login:role ..." が gh の返す所属（既定: org-a と org-c が admin、org-b は member）。
+    case "$3" in 'user/memberships/orgs?state=active&per_page=100') ;; *) exit 1 ;; esac
+    [ "$4" = --jq ] || exit 1
+    [ -z "${STUB_GH_ORGS_FAIL:-}" ] || { echo "gh: HTTP 403 (Resource not accessible)" >&2; exit 1; }
+    for m in ${STUB_MEMBERSHIPS-org-a:admin org-b:member org-c:admin}; do
+        jq -n --arg l "${m%%:*}" --arg r "${m#*:}" '{role:$r, state:"active", organization:{login:$l}}'
+    done | jq -s '.' | jq -r "$5"
+    ;;
 *) exit 1 ;;
 esac
 EOF
@@ -805,7 +907,7 @@ check_eq    "runner 無し(macOS): 取得の作業ディレクトリを残さな
 check_eq    "runner 無し(macOS): 所有者を runner ユーザーに渡す" 1 "$(calls "chown ci $fresh\$")"
 check_eq    "runner 無し(macOS): 取得と登録は runner ユーザー（sudo -u ci）で走る" 2 "$(calls 'sudo -u ci -H bash -c')"
 check_eq    "runner 無し(macOS): macOS では installdependencies を呼ばない" 0 "$(calls 'installdependencies')"
-check_eq    "runner 無し(macOS): ラベルは macOS / ARM64 を自動で付ける" 1 "$(calls "config.sh --unattended --url https://github.com/ousiassllc --name $default_name --runnergroup Default --no-default-labels --labels self-hosted,macOS,ARM64 --work _work\$")"
+check_eq    "runner 無し(macOS): ラベルは macOS / ARM64 を自動で付ける" 1 "$(calls "config.sh --unattended --url https://github.com/test-org --name $default_name --runnergroup Default --no-default-labels --labels self-hosted,macOS,ARM64 --work _work\$")"
 check_eq    "runner 無し(macOS): 登録トークンは環境変数でだけ config.sh に渡る" 1 "$(calls 'config.sh token-env=ok')"
 check_eq    "runner 無し(macOS): 引数にトークンを置かない"       0 "$(calls 'LEAK')"
 check_token_hidden "runner 無し(macOS)" ran
@@ -877,7 +979,7 @@ linux_boot_env=(STUB_UNAME_S=Linux STUB_SVC_TEMPLATE="$tmp/svc-linux.sh" SUDOERS
 fresh_run linux-x64 "${linux_boot_env[@]}" STUB_UNAME_M=x86_64
 check_eq    "runner 無し(Linux x64): 成功する"                   0 "$rc"
 check_match "runner 無し(Linux x64): linux-x64 を選ぶ"           "actions-runner-linux-x64-9.9.9.tar.gz" "$(grep '^curl' "$STUB_LOG")"
-check_eq    "runner 無し(Linux x64): ラベルは linux / x64"       1 "$(calls "config.sh --unattended --url https://github.com/ousiassllc --name $default_name --runnergroup Default --no-default-labels --labels self-hosted,linux,x64 --work _work\$")"
+check_eq    "runner 無し(Linux x64): ラベルは linux / x64"       1 "$(calls "config.sh --unattended --url https://github.com/test-org --name $default_name --runnergroup Default --no-default-labels --labels self-hosted,linux,x64 --work _work\$")"
 check_eq    "runner 無し(Linux x64): 依存パッケージを root で入れる" 1 "$(calls 'installdependencies.sh')"
 check_eq    "runner 無し(Linux x64): svc.sh install <user> を呼ぶ" 1 "$(calls 'svc.sh install ci')"
 check_token_hidden "runner 無し(Linux x64)" ran
@@ -1042,6 +1144,204 @@ check_match "make: RUNNER_ORG を sudo に渡す"                    'RUNNER_ORG
 check_match "make: RUNNER_NAME を sudo に渡す"                   'RUNNER_NAME="n"' "$mk_out"
 check_match "make: RUNNER_GROUP を sudo に渡す"                  'RUNNER_GROUP="g"' "$mk_out"
 check_no_match "make: 登録トークンを変数にしない"                 "TOKEN" "$mk_out"
+
+# (9j) 登録先の org（#71）。既定を持たない。端末あり: gh の一覧から番号で選ぶ（RUNNER_ORG は初期選択）。
+#      端末なし: RUNNER_ORG の指定でだけ登録し、無ければ止まる。選ばせる画面は擬似端末（python3 の pty）で確かめる。
+if ! command -v python3 >/dev/null 2>&1; then
+    ng "python3 が必要です（擬似端末で対話の画面を確かめる）"
+    exit 1
+fi
+ttyrun="$tmp/ttyrun.py"
+cat >"$ttyrun" <<'EOF'
+# 擬似端末の中でコマンドを実行する。引数: <待つ文字列> <送る文字列> ... -- <コマンド...>
+# 子の出力に「待つ文字列」が出てから「送る文字列」（と改行）を書く（固定時間は待たない。全体は 60 秒で打ち切る）。
+# 子の出力を標準出力へ、終了コードを自身の終了コードにする。
+import os, pty, select, sys, time
+args = sys.argv[1:]
+i = args.index("--")
+script, cmd = args[:i], args[i + 1:]
+pairs = list(zip(script[0::2], script[1::2]))
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(cmd[0], cmd)
+buf, out, deadline = b"", b"", time.time() + 60
+while time.time() < deadline:
+    r, _, _ = select.select([fd], [], [], 1)
+    if not r:
+        continue
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+    buf += data
+    if pairs and pairs[0][0].encode() in buf:
+        os.write(fd, (pairs[0][1] + "\n").encode())
+        pairs.pop(0)
+        buf = b""
+else:
+    os.kill(pid, 9)
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+sys.exit(os.WEXITSTATUS(status) if os.WIFEXITED(status) else 1)
+EOF
+# run_setup_tty [VAR=value ...] : tty_script（待つ文字列と送る文字列の組）に従って、端末から実行する。RUNNER_ORG は既定では決めない。
+tty_script=()
+run_setup_tty() {
+    out=$(python3 "$ttyrun" ${tty_script[@]+"${tty_script[@]}"} -- env PATH="$stubs:$PATH" RUNNER_USER=ci SUDOERS_FILE="$tmp/sudoers-github-runner" RUNNER_BREW_PATHS="" RUNNER_ORG= "$@" bash "$SETUP" 2>&1 | tr -d '\r')
+    rc=${PIPESTATUS[0]}
+}
+
+# (a) 端末なし + RUNNER_ORG: 逃げ道。聞かず、一覧も取らず、その org で登録する
+fresh_run org-env RUNNER_ORG=arg-org
+check_eq    "RUNNER_ORG(端末なし): 成功する"                     0 "$rc"
+check_eq    "RUNNER_ORG(端末なし): 指定した org で登録する"       1 "$(calls 'config.sh --unattended --url https://github.com/arg-org --name')"
+check_eq    "RUNNER_ORG(端末なし): org の一覧を取らない"          0 "$(calls 'gh api --paginate')"
+check_no_match "RUNNER_ORG(端末なし): 何も聞かない"               "よろしいですか" "$out"
+check_match "RUNNER_ORG(端末なし): 決め方を表示する"              "登録先の org: arg-org（RUNNER_ORG の指定）" "$out"
+check_token_hidden "RUNNER_ORG(端末なし)" ran
+# 設定ファイル（~/.env）からは org・名前・group を読まない（自動決定しない）
+cat >"$home/.env" <<'EOF'
+export RUNNER_ORG="cfg-org"
+RUNNER_NAME=cfg-mac
+RUNNER_GROUP=Cfg-Group
+EOF
+fresh_run noenv RUNNER_ORG=
+check_eq    "設定ファイル .env は読まない(端末なし・RUNNER_ORG なし): 止まる" 1 "$rc"
+check_eq    "設定ファイル .env は読まない: cfg-org で登録しない"             0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') ))"
+fresh_run noenv2 RUNNER_ORG=arg-org
+check_eq    "設定ファイル .env は読まない: 名前・group は既定のまま"         1 "$(calls "config.sh --unattended --url https://github.com/arg-org --name $default_name --runnergroup Default --no-default-labels")"
+rm -f "$home/.env"
+# 不正な RUNNER_ORG は端末があっても検証で止まる
+tty_script=()
+fresh="$tmp/fresh-org-bad"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG='a b'
+check_eq    "不正な RUNNER_ORG(端末あり): 止まる"                1 "$rc"
+check_match "不正な RUNNER_ORG(端末あり): 理由を出す"            "使えない文字があります" "$out"
+
+# (c) どちらも無くて端末も無い: 登録せずにエラーで止まり、指定方法を表示する（Linux・macOS とも。何も触る前に止まる）
+for target in mac linux; do
+    if [ "$target" = linux ]; then extra=("${linux_boot_env[@]}" STUB_UNAME_M=x86_64); else extra=(); fi
+    fresh_run "noorg-$target" RUNNER_ORG= ${extra[@]+"${extra[@]}"}
+    check_eq    "org 無し・端末なし($target): 失敗で止まる"       1 "$rc"
+    check_match "org 無し・端末なし($target): 既定は無いと言う"   "既定の org は無く、黙って登録しません" "$out"
+    check_match "org 無し・端末なし($target): make での指定方法"  "make runner-setup RUNNER_ORG=<org>" "$out"
+    check_no_match "org 無し・端末なし($target): 設定ファイルを案内しない" ".env" "$out"
+    check_no_match "org 無し・端末なし($target): ousiassllc に登録しない" "ousiassllc" "$(cat "$STUB_LOG")$out"
+    check_eq    "org 無し・端末なし($target): gh も config.sh も呼ばない" 0 "$(( $(calls 'gh') + $(calls 'config.sh') + $(calls 'curl') ))"
+    check_eq    "org 無し・端末なし($target): sudoers・apt・サービスに触る前に止まる" 0 "$(( $(calls 'install ') + $(calls 'apt-get') + $(calls 'brew') + $(calls 'svc.sh') ))"
+done
+# 登録済みの runner（.runner がある）なら org は要らない（これまで動いていた再実行を止めない）
+fresh="$tmp/registered-noorg"; rm -rf "$fresh" "$home/Library"; mkdir -p "$fresh"
+echo '{}' >"$fresh/.runner"; cp "$tmp/svc-mac.sh" "$fresh/svc.sh"
+: >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"
+run_setup RUNNER_DIR="$fresh" RUNNER_ORG=
+check_eq    "登録済み・org 無し: 成功する"                       0 "$rc"
+check_match "登録済み・org 無し: 登録済みと表示する"             "登録済み: $fresh/.runner" "$out"
+check_eq    "登録済み・org 無し: gh も config.sh も呼ばない"      0 "$(( $(calls 'gh') + $(calls 'config.sh') ))"
+
+# (d) どちらも無くて端末あり: gh の一覧から番号で選び、確認して登録する（一覧は admin の org だけ。決め打ちしない）
+tty_script=("番号 [" 2 "よろしいですか" y)
+fresh="$tmp/fresh-pick-mac"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"; rm -f "$STUB_PS"
+run_setup_tty RUNNER_DIR="$fresh"
+printf '%s\n' "--- 対話の画面（macOS・端末あり・org の指定なし）---" "$(grep -E '^(runner を登録する|  [0-9]\)|番号|org .* に、)' <<<"$out")" "---"
+check_eq    "対話(macOS): 成功する"                              0 "$rc"
+check_match "対話(macOS): 一覧の 1 番は org-a"                    "1) org-a" "$out"
+check_match "対話(macOS): 一覧の 2 番は org-c"                    "2) org-c" "$out"
+check_no_match "対話(macOS): owner でない org-b は一覧に出さない" "org-b" "$out"
+check_match "対話(macOS): 登録先・名前・group の確認を出す"       "org org-c に、runner 名 ${default_name}・group Default で登録します。よろしいですか [y/N]" "$out"
+check_eq    "対話(macOS): 選んだ org で登録する"                  1 "$(calls "config.sh --unattended --url https://github.com/org-c --name $default_name --runnergroup Default --no-default-labels")"
+check_eq    "対話(macOS): 選んだ org でトークンを発行する"        1 "$(calls 'gh api -X POST orgs/org-c/actions/runners/registration-token')"
+check_match "対話(macOS): 決め方は対話と表示する"                 "登録先の org: org-c（対話で選択）" "$out"
+check_eq    "対話(macOS): 一覧は 1 回だけ取る"                    1 "$(calls 'gh api --paginate')"
+check_token_hidden "対話(macOS)" ran
+tty_script=("番号 [" 1 "よろしいですか" y)
+fresh="$tmp/fresh-pick-linux"; rm -rf "$fresh"; : >"$STUB_LOG"; rm -f "$STUB_PS"
+run_setup_tty RUNNER_DIR="$fresh" "${linux_boot_env[@]}" STUB_UNAME_M=x86_64
+printf '%s\n' "--- 対話の画面（Linux・端末あり・org の指定なし）---" "$(grep -E '^(runner を登録する|  [0-9]\)|番号|org .* に、)' <<<"$out")" "---"
+check_eq    "対話(Linux): 成功する"                              0 "$rc"
+check_eq    "対話(Linux): 選んだ org（1 番）で登録する"           1 "$(calls "config.sh --unattended --url https://github.com/org-a --name $default_name --runnergroup Default --no-default-labels")"
+# 確認で n / 空 Enter / 入力の終わりなら、何も登録せず止まる。番号が範囲外なら聞き直す
+for answer in n ""; do
+    tty_script=("番号 [" 1 "よろしいですか" "$answer")
+    fresh="$tmp/fresh-pick-no"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+    run_setup_tty RUNNER_DIR="$fresh"
+    check_eq    "対話の確認で '${answer}': 失敗で止まる"          1 "$rc"
+    check_match "対話の確認で '${answer}': 登録していないと言う"   "何も登録していません" "$out"
+    check_eq    "対話の確認で '${answer}': 登録しない"            0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') + $(calls 'svc.sh') ))"
+done
+tty_script=("番号 [" "")
+fresh="$tmp/fresh-pick-empty"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+run_setup_tty RUNNER_DIR="$fresh"
+check_eq    "対話の番号が空: 失敗で止まる"                       1 "$rc"
+check_eq    "対話の番号が空: 登録しない"                         0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') ))"
+tty_script=("番号 [" 9 "番号 [" 2 "よろしいですか" y)
+fresh="$tmp/fresh-pick-retry"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"
+run_setup_tty RUNNER_DIR="$fresh"
+check_eq    "対話の番号が範囲外: 聞き直して成功する"             0 "$rc"
+check_match "対話の番号が範囲外: 範囲を案内する"                 "1 から 2 の番号で答えてください" "$out"
+check_eq    "対話の番号が範囲外: 聞き直した番号の org で登録する" 1 "$(calls 'config.sh --unattended --url https://github.com/org-c ')"
+# 一覧が取れない・登録できる org が無いときは、理由と指定方法を出して止まる
+tty_script=()
+fresh="$tmp/fresh-pick-fail"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+run_setup_tty RUNNER_DIR="$fresh" STUB_GH_ORGS_FAIL=1
+check_eq    "一覧が取れない: 失敗で止まる"                       1 "$rc"
+check_match "一覧が取れない: 指定方法を案内する"                 "RUNNER_ORG=<org> で指定" "$out"
+check_eq    "一覧が取れない: 登録しない"                         0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') ))"
+fresh="$tmp/fresh-pick-none"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+run_setup_tty RUNNER_DIR="$fresh" STUB_MEMBERSHIPS="org-b:member"
+check_eq    "登録できる org が無い: 失敗で止まる"                1 "$rc"
+check_match "登録できる org が無い: 理由を出す"                  "登録できる org（owner で admin:org の権限があるもの）が見つかりません" "$out"
+check_eq    "登録できる org が無い: 登録しない"                  0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') ))"
+
+# (e) 端末あり + RUNNER_ORG: 一覧を出して、その org が初期選択（空の Enter で採用）。別の番号を選べば上書きできる
+pick_lines='^(runner を登録する|  [0-9]\)|番号|org .* に、)'
+tty_script=("番号 [" "" "よろしいですか" y)
+fresh="$tmp/fresh-default-mac"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"; rm -f "$STUB_PS"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=org-c
+printf '%s\n' "--- 対話の画面（macOS・端末あり・RUNNER_ORG=org-c を初期選択）---" "$(grep -E "$pick_lines" <<<"$out")" "---"
+check_eq    "初期選択(macOS): 成功する"                          0 "$rc"
+check_eq    "初期選択(macOS): 端末があれば RUNNER_ORG でも一覧を出す" 1 "$(calls 'gh api --paginate')"
+check_match "初期選択(macOS): 一覧に org-a がある"               "1) org-a" "$out"
+check_match "初期選択(macOS): RUNNER_ORG の org に印を付ける"     "2) org-c  <- RUNNER_ORG" "$out"
+check_match "初期選択(macOS): Enter で採用と案内する"             "空のまま Enter で 2 を採用" "$out"
+check_eq    "初期選択(macOS): 空 Enter で org-c を採用して登録する" 1 "$(calls "config.sh --unattended --url https://github.com/org-c --name $default_name --runnergroup Default --no-default-labels")"
+check_match "初期選択(macOS): 確認も出る"                        "org org-c に、runner 名 ${default_name}・group Default で登録します。よろしいですか [y/N]" "$out"
+check_match "初期選択(macOS): 決め方は対話と表示する"            "登録先の org: org-c（対話で選択）" "$out"
+check_token_hidden "初期選択(macOS)" ran
+tty_script=("番号 [" "" "よろしいですか" y)
+fresh="$tmp/fresh-default-linux"; rm -rf "$fresh"; : >"$STUB_LOG"; rm -f "$STUB_PS"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=org-a "${linux_boot_env[@]}" STUB_UNAME_M=x86_64
+printf '%s\n' "--- 対話の画面（Linux・端末あり・RUNNER_ORG=org-a を初期選択）---" "$(grep -E "$pick_lines" <<<"$out")" "---"
+check_eq    "初期選択(Linux): 空 Enter で org-a を採用して登録する" 1 "$(calls "config.sh --unattended --url https://github.com/org-a --name $default_name --runnergroup Default --no-default-labels")"
+# 初期選択とは別の番号を選べる
+tty_script=("番号 [" 2 "よろしいですか" y)
+fresh="$tmp/fresh-default-override"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=org-a
+check_eq    "初期選択を上書き: 選んだ番号（org-c）で登録する"     1 "$(calls 'config.sh --unattended --url https://github.com/org-c ')"
+check_eq    "初期選択を上書き: RUNNER_ORG の org では登録しない"  0 "$(calls 'config.sh --unattended --url https://github.com/org-a ')"
+# 初期選択でも確認で n なら登録しない
+tty_script=("番号 [" "" "よろしいですか" n)
+fresh="$tmp/fresh-default-no"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=org-c
+check_eq    "初期選択で確認が n: 失敗で止まる"                   1 "$rc"
+check_eq    "初期選択で確認が n: 登録しない"                     0 "$(( $(calls 'config.sh') + $(calls 'gh api -X POST') ))"
+# gh の一覧に無い RUNNER_ORG（owner 以外の権限で登録できる org など）は末尾に足して、初期選択にする
+tty_script=("番号 [" "" "よろしいですか" y)
+fresh="$tmp/fresh-default-extra"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"; rm -f "$STUB_PS"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=other-org
+printf '%s\n' "--- 対話の画面（macOS・端末あり・RUNNER_ORG=other-org が gh の一覧に無い）---" "$(grep -E "$pick_lines" <<<"$out")" "---"
+check_match "一覧に無い RUNNER_ORG: 末尾に足して印を付ける"        "3) other-org  <- RUNNER_ORG（gh の一覧に無い）" "$out"
+check_eq    "一覧に無い RUNNER_ORG: Enter で採用して登録する"     1 "$(calls "config.sh --unattended --url https://github.com/other-org --name $default_name --runnergroup Default --no-default-labels")"
+# 一覧が取れなくても、RUNNER_ORG があればそれだけを選べる
+tty_script=("番号 [" "" "よろしいですか" y)
+fresh="$tmp/fresh-default-listfail"; rm -rf "$fresh" "$home/Library"; : >"$STUB_LOG"; : >"$STUB_LAUNCHD_LIST"
+run_setup_tty RUNNER_DIR="$fresh" RUNNER_ORG=other-org STUB_GH_ORGS_FAIL=1
+check_eq    "一覧が取れない + RUNNER_ORG: 成功する"              0 "$rc"
+check_match "一覧が取れない + RUNNER_ORG: 取れなかったと言う"     "一覧を gh から取れませんでした。指定された RUNNER_ORG=other-org だけを選べます" "$out"
+check_eq    "一覧が取れない + RUNNER_ORG: その org で登録する"    1 "$(calls 'config.sh --unattended --url https://github.com/other-org ')"
 
 # (10) Linux の依存パッケージ: 失敗したら止まり、再実行でもう一度走る（取得済みの分岐でも飛ばさない）
 fresh_run deps-fail "${linux_boot_env[@]}" STUB_UNAME_M=x86_64 STUB_DEPS_FAIL=1

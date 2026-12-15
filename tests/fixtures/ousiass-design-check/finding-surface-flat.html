@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja" data-theme="dark"><head><meta charset="utf-8"><style>
+:root{--page:#0e0e0e;--surface:#1c1c1a;--row-hover:#262624;--accent-soft:#2a2a2a;--mute:#8b8b8e;--ink:#fff}
+body{background:var(--page);color:var(--ink);margin:0}
+/* 枠なしの一色の面: 塗りだけで縁もハイライトも無い（C13） */
+.card{max-width:520px;padding:20px 18px;background:var(--surface)}
+.table{background:#1c1c1a}
+.modal-on-white{background:#1c1c1a}
+/* 縁を --border（#2a2a2a）で済ませただけ（面の縁のトークンではない） */
+.panel{background:#1c1c1a;border:1px solid #2a2a2a}
+.row:hover{background:var(--row-hover)}
+.row[aria-selected=true]{background:var(--accent-soft)}
+</style></head><body>
+<div class="card">カードが枠なしの一色</div>
+<table class="table bg-surface"><tr><td>表が枠なしの一色</td></tr></table>
+<div class="modal-on-white">不透明モーダルが枠なしの一色</div>
+</body></html>

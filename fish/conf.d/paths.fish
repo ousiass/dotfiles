@@ -31,3 +31,11 @@ for _p in \
     end
 end
 set -e _p
+
+# fnm の既定の Node を PATH の末尾に足す。fnm env は対話シェルでしか走らないので、
+# git フックや Claude Code の Bash ツールのような非対話シェルでも node が見つかるようにする。
+# 末尾に足すので、対話シェルでは fnm --use-on-cd が選んだ版が優先される。
+set -l _fnm_default $HOME/.local/share/fnm/aliases/default/bin
+if test -d $_fnm_default; and not contains -- $_fnm_default $PATH
+    set -gx PATH $PATH $_fnm_default
+end
