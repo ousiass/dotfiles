@@ -77,7 +77,8 @@ check_eq "ファイル無し: バックアップは作らない"   0 "$(count_ba
 
 # --- 正常な .path は書き換えない（安定 PATH と同一でなくてもよい） ---------------
 new_runner healthy yes
-healthy="$home/.local/share/fnm/aliases/default/bin:/usr/bin:/bin"
+# macOS は brew の Ruby を含まない .path も修復するので、実機（macOS）でも正常になるよう Ruby の bin を含める
+healthy="$home/.local/share/fnm/aliases/default/bin:$(runner_ruby_bin_dir):/usr/bin:/bin"
 echo "$healthy" >"$runner_dir/.path"
 touch -t 200001010000 "$runner_dir/.path"
 cp -p "$runner_dir/.path" "$runner_dir/.path.ref"
@@ -136,7 +137,10 @@ check_match    "macOS の安定 PATH: Homebrew (Apple Silicon) を含む"   ":/o
 check_match    "macOS の安定 PATH: /opt/homebrew/sbin を含む"         ":/opt/homebrew/sbin:" ":$mac_path:"
 check_match    "macOS の安定 PATH: brew の Ruby（ruby@3.4）を含む"     ":$(runner_ruby_bin_dir):" ":$mac_path:"
 check_match    "macOS の安定 PATH: brew の Ruby は Homebrew の bin より前" "$(runner_ruby_bin_dir):/opt/homebrew/bin:" "$mac_path"
-check_eq       "macOS の安定 PATH: brew の Ruby はシステムの /usr/bin より前" 1 "$(case "$mac_path" in *"$(runner_ruby_bin_dir)"*":/usr/bin:"*) echo 1 ;; *) echo 0 ;; esac)"
+# case の `)` は bash 3.2（macOS 標準）が $(...) の中で読み違えるので、外で判定する
+ruby_before_usr_bin=0
+case "$mac_path" in *"$(runner_ruby_bin_dir)"*":/usr/bin:"*) ruby_before_usr_bin=1 ;; esac
+check_eq       "macOS の安定 PATH: brew の Ruby はシステムの /usr/bin より前" 1 "$ruby_before_usr_bin"
 check_match    "macOS の安定 PATH: 標準の /usr/bin /bin を含む"       ":/usr/bin:/bin:" ":$mac_path:"
 for linux_only in /snap/bin /opt/nvim/bin /usr/games /usr/local/games /usr/local/sbin; do
     check_no_match "macOS の安定 PATH: Linux 専用の $linux_only を含まない" ":$linux_only:" ":$mac_path:"
