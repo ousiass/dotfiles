@@ -17,6 +17,8 @@
 #      外した PR を除いた同じ引数で新しく 1 回走らせること、が同じ文面で書かれていること。
 #   7. merge-sweep（.claude・.codex・omp）が 3 か所で同期し（3・4 と同じ検査）、元の PR に書かない・
 #      統合 PR をマージしない・Fixes / Closes を書かない・テストを消さない、が同じ文面で書かれていること。
+#   8. merge-sweep の SKILL.md にある、進み具合・最終報告のコメントの例が、説明どおり（マーカーが 1 行目・
+#      JSON コードブロック 1 つ・キーの順・stage と status の固定の値・型・各項目の説明の表）であること。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -217,7 +219,13 @@ for v in .claude/skills .codex/skills omp/skills; do
         '**全部の PR が外れたら、worktree もブランチも PR も作らず、状態 `判断待ち` で止める**' \
         'テストの skip・無効化・期待値を消すこともしない' \
         'CI・ジョブの再実行をしない' \
-        '統合 PR のマージ後に、呼び出し元が利用者の OK をもらってから close する'; do
+        '統合 PR のマージ後に、呼び出し元（Base）が元の PR を閉じる。このスキルは close しない' \
+        '<!-- nefos-base:merge-sweep:progress -->' \
+        '<!-- nefos-base:merge-sweep:result -->' \
+        '1 件だけ。段階が変わるたびに**同じコメントを書き換える**' \
+        'gh api -X PATCH' \
+        'gh pr ready <integration_pr>' \
+        'gh pr create --draft'; do
         if grep -qF -- "$phrase" "$f"; then
             ok "merge-sweep に「${phrase}」がある: $v"
         else
@@ -233,6 +241,97 @@ for v in .claude/skills .codex/skills omp/skills; do
     else
         ok "merge-sweep はベースへ直接 push しない: $v"
     fi
+done
+
+# --- 8. merge-sweep: 進み具合・最終報告のコメントの例が説明どおり ---------------------------------
+
+MS="$DOTFILES_DIR/.claude/skills/merge-sweep/SKILL.md"
+PROGRESS_MARKER='<!-- nefos-base:merge-sweep:progress -->'
+RESULT_MARKER='<!-- nefos-base:merge-sweep:result -->'
+
+# example_json <マーカー> : 4 つのバッククォートの例の、1 行目がマーカーのものから JSON コードブロックの中身を出す
+example_json() {
+    awk -v m="$1" '
+        $0 == "````markdown" { inb = 1; first = 1; ok = 0; next }
+        inb && $0 == "````" { inb = 0; next }
+        inb && first { ok = ($0 == m); first = 0; if (ok) { want = 1 } next }
+        inb && ok && want && $0 == "```json" { j = 1; want = 0; next }
+        inb && ok && j && $0 == "```" { j = 0; done = 1; next }
+        inb && ok && j { print }
+    ' "$MS"
+}
+
+# example_after_json <マーカー> : JSON コードブロックの下の行（進み具合の人向けの 1 行）
+example_after_json() {
+    awk -v m="$1" '
+        $0 == "````markdown" { inb = 1; first = 1; ok = 0; seen = 0; next }
+        inb && $0 == "````" { inb = 0; next }
+        inb && first { ok = ($0 == m); first = 0; next }
+        inb && ok && $0 == "```json" { j = 1; next }
+        inb && ok && j && $0 == "```" { j = 0; seen = 1; next }
+        inb && ok && seen { print }
+    ' "$MS"
+}
+
+# 説明の表（| `key` | …）に、キーが 1 行ずつある
+table_has_key() { grep -qF -- "| \`$1\` |" "$MS"; }
+
+progress="$(example_json "$PROGRESS_MARKER")"
+result="$(example_json "$RESULT_MARKER")"
+
+if jq -e . >/dev/null 2>&1 <<<"$progress"; then ok "進み具合の例は JSON として読める"; else ng "進み具合の例が JSON として読めない"; fi
+if jq -e . >/dev/null 2>&1 <<<"$result"; then ok "最終報告の例は JSON として読める"; else ng "最終報告の例が JSON として読めない"; fi
+
+check "進み具合の例のキーは version → stage → current_pr → included → excluded → pending → ci_fix_count → updated_at の順" \
+    '["version","stage","current_pr","included","excluded","pending","ci_fix_count","updated_at"]' \
+    "$(jq -c 'keys_unsorted' <<<"$progress" 2>/dev/null)"
+check "最終報告の例のキーは version → status → base → branch → integration_pr → head_sha → ci → included → excluded → close_candidates → untested → decision_needed の順" \
+    '["version","status","base","branch","integration_pr","head_sha","ci","included","excluded","close_candidates","untested","decision_needed"]' \
+    "$(jq -c 'keys_unsorted' <<<"$result" 2>/dev/null)"
+
+# 説明の表に、例の全部のキーがある
+for key in $(jq -r 'keys_unsorted[]' <<<"$progress" 2>/dev/null) $(jq -r 'keys_unsorted[]' <<<"$result" 2>/dev/null); do
+    if table_has_key "$key"; then ok "説明の表にキー「${key}」がある"; else ng "説明の表にキー「${key}」が無い"; fi
+done
+
+# stage の表は、決められた 10 個だけで、例の stage はその 1 つ
+expected_stages='reviewing merging resolving-conflict fixing local-checks ci-waiting ci-fixing ready needs-decision failed'
+actual_stages="$(awk '$0 == "| stage | 段階 |" { t = 1; getline; next } t && !/^\|/ { t = 0 } t { s = $0; sub(/^\| `/, "", s); sub(/` \|.*$/, "", s); printf "%s ", s }' "$MS" | sed 's/ $//')"
+check "stage の表は固定の 10 個（順も同じ）" "$expected_stages" "$actual_stages"
+if [[ " $expected_stages " == *" $(jq -r '.stage' <<<"$progress" 2>/dev/null) "* ]]; then ok "進み具合の例の stage は固定の値"; else ng "進み具合の例の stage が固定の値でない"; fi
+
+check "進み具合の例: version は数の 1" 'number 1' "$(jq -r '"\(.version | type) \(.version)"' <<<"$progress" 2>/dev/null)"
+check "進み具合の例: current_pr は数か null" 'true' "$(jq -r '.current_pr | (type == "number" or . == null)' <<<"$progress" 2>/dev/null)"
+check "進み具合の例: included・pending は数の配列" 'true' \
+    "$(jq -r '[.included, .pending] | all(type == "array" and all(type == "number"))' <<<"$progress" 2>/dev/null)"
+check "進み具合の例: excluded は {pr, reason} の配列" 'true' \
+    "$(jq -r '.excluded | type == "array" and all(keys_unsorted == ["pr","reason"] and (.pr | type == "number") and (.reason | type == "string"))' <<<"$progress" 2>/dev/null)"
+check "進み具合の例: ci_fix_count は 0 以上の整数" 'true' "$(jq -r '.ci_fix_count | type == "number" and . >= 0 and . == floor' <<<"$progress" 2>/dev/null)"
+if [[ "$(jq -r '.updated_at' <<<"$progress" 2>/dev/null)" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+    ok "進み具合の例: updated_at は UTC の ISO 8601（Z 付き）"
+else
+    ng "進み具合の例: updated_at の形が違う"
+fi
+if [[ -n "$(example_after_json "$PROGRESS_MARKER")" ]]; then ok "進み具合の例は、JSON の下に人向けの 1 行がある"; else ng "進み具合の例に、JSON の下の人向けの 1 行が無い"; fi
+check "最終報告の例には、JSON の下に何も付かない" '' "$(example_after_json "$RESULT_MARKER")"
+
+check "最終報告の例: version は数の 1" 'number 1' "$(jq -r '"\(.version | type) \(.version)"' <<<"$result" 2>/dev/null)"
+check "最終報告の例: status は ready・needs-decision・failed・no-pr のどれか" 'true' \
+    "$(jq -r '.status | IN("ready","needs-decision","failed","no-pr")' <<<"$result" 2>/dev/null)"
+check "最終報告の例: ci は success・failure・pending・none のどれか" 'true' \
+    "$(jq -r '.ci | IN("success","failure","pending","none")' <<<"$result" 2>/dev/null)"
+check "最終報告の例: head_sha はフル SHA（40 桁）か null" 'true' \
+    "$(jq -r '.head_sha | (. == null or test("^[0-9a-f]{40}$"))' <<<"$result" 2>/dev/null)"
+check "最終報告の例: integration_pr は数か null" 'true' "$(jq -r '.integration_pr | (type == "number" or . == null)' <<<"$result" 2>/dev/null)"
+check "最終報告の例: close_candidates は included と同じ" 'true' "$(jq -r '.close_candidates == .included' <<<"$result" 2>/dev/null)"
+check "最終報告の例: untested は文字列の配列" 'true' "$(jq -r '.untested | type == "array" and all(type == "string")' <<<"$result" 2>/dev/null)"
+check "最終報告の例: decision_needed は文字列か null" 'true' "$(jq -r '.decision_needed | (type == "string" or . == null)' <<<"$result" 2>/dev/null)"
+check "最終報告の例: excluded は {pr, reason} の配列" 'true' \
+    "$(jq -r '.excluded | type == "array" and all(keys_unsorted == ["pr","reason"] and (.pr | type == "number") and (.reason | type == "string"))' <<<"$result" 2>/dev/null)"
+
+# 説明の表に、status の 4 つの値と stage の説明がある
+for v in ready needs-decision failed no-pr; do
+    if grep -qF -- "| \`$v\` | \`" "$MS"; then ok "status の表に「${v}」がある"; else ng "status の表に「${v}」が無い"; fi
 done
 
 exit "$fail"
