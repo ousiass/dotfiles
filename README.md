@@ -11,7 +11,7 @@ Ubuntu / macOS 両対応の個人用設定ファイル群。複数マシン間�
 ├── cleanup.sh          # キャッシュ類を掃除するスクリプト（make clean から呼ばれる）
 ├── runner-host-setup.sh # GitHub Actions self-hosted runner ホストのセットアップ（make runner-setup から呼ばれる）
 ├── runner-bootstrap.sh # runner 本体の取得（チェックサム確認）と登録（setup が source する関数群）
-├── runner-tools-install.sh # runner のジョブが使うツール（macOS は brew で colima/docker/fnm/gh/jq など）の足りないものだけ入れる（make runner-tools。macOS は runner-setup から呼ばれる）
+├── runner-tools-install.sh # runner のジョブが使うツール（macOS は brew で colima/docker/fnm/gh/jq/ruby@3.4 など。Xcode.app があれば xcode-select の切り替えとライセンス同意も sudo -n で）の足りないものだけ入れる（make runner-tools。macOS は runner-setup から呼ばれる）
 ├── runner-path-guard.sh # runner の .path を検査・修復するガード（安定 PATH の定義もここ。setup が source し、起動時にも実行される）
 ├── .env.example        # .env のテンプレート
 ├── .env                # 実体（gitignore 済、~/.env はこれへのシンボリックリンク）
@@ -22,6 +22,8 @@ Ubuntu / macOS 両対応の個人用設定ファイル群。複数マシン間�
 ├── .cursor/
 │   ├── agents/         # → ~/.cursor/agents（model: inherit。Claude 側は .claude/agents の opus）
 │   └── rules/          # → ~/.cursor/rules（サブエージェントは親モデル継承）
+├── .agents/
+│   └── skills/         # 上流から取り込んだ skill の実体（unslop 等）。各サブディレクトリが ~/.agents/skills/<name> に symlink され、そこから ~/.claude/skills・~/.codex/skills・~/.cursor/skills へ配られる。作者表示は各フォルダの NOTICE.md
 ├── .codex/
 │   ├── AGENTS.md       # → ~/.codex/AGENTS.md（Codex グローバル指示、言語設定等）
 │   └── skills/         # 各サブディレクトリが ~/.codex/skills/<name> に symlink される Codex 用 skill 群
@@ -30,7 +32,7 @@ Ubuntu / macOS 両対応の個人用設定ファイル群。複数マシン間�
 ├── gh-dash/            # → ~/.config/gh-dash (GitHub Dashboard CLI)
 ├── herdr/              # → ~/.config/herdr (エージェント向けターミナルマルチプレクサ、tmux 準拠 keybinding)
 ├── systemd/            # → ~/.config/systemd/user（週次の自動掃除 timer / service、swarm-console の service）
-├── tests/              # cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install の回帰テストと bash 3.2 可搬性テストと、スキルに omp 自身への /exit 指示が無いことのテスト、evals/ の dry 配線テスト（make test。macOS 標準の bash 3.2 と BSD コマンドでも動く書き方。CI の `test` ジョブが ubuntu-latest と macos-latest の両方で実行する）
+├── tests/              # cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンクの回帰テストと bash 3.2 可搬性テストと、スキルに omp 自身への /exit 指示が無いことのテスト、evals/ の dry 配線テスト（make test。macOS 標準の bash 3.2 と BSD コマンドでも動く書き方。CI の `test` ジョブが ubuntu-latest と macos-latest の両方で実行する）
 ├── evals/              # エージェント構成変更のための e2e eval 基盤（#56 Phase 0。`evals/README.md`）。モデルを呼ばない dry モードで配線を確かめられる
 └── fish/               # → ~/.config/fish
     ├── config.fish
@@ -270,6 +272,34 @@ systemctl --user start swarm-console
 
 キーの一覧と手書きの詳細は上流の [README](https://github.com/ousiassllc/swarm-console#設定) を参照。
 
+## unslop（取り込み済みの外部 skill）
+
+[heydamir/unslop](https://github.com/heydamir/unslop)（vibecode 由来の「AIっぽい」UI を、監査 → 方向づけ → 9 パスで直すスキル。CC BY 4.0）を `.agents/skills/unslop/` に上流のまま取り込んでいる。取り込み元のコミット・作者・ライセンス・変更点（なし）は [`.agents/skills/unslop/NOTICE.md`](.agents/skills/unslop/NOTICE.md)。
+
+実体は `.agents/skills/unslop/` の 1 か所だけで、他はすべて symlink。`./install.sh`（`link_local_agent_skills`）が次のように配る。
+
+| 使う側 | 読む場所 | 実体への経路 |
+|---|---|---|
+| Codex | `~/.agents/skills/unslop` | → `~/dotfiles/.agents/skills/unslop` |
+| Claude Code | `~/.claude/skills/unslop` | → `~/.agents/skills/unslop` |
+| omp | `~/.claude/skills/unslop`（`skills.enableClaudeUser: true`）と `~/.agents/skills/unslop` | 同上 |
+| Cursor | `~/.cursor/skills/unslop` | → `~/.agents/skills/unslop` |
+
+`~/.claude` は `~/dotfiles/.claude` へのリンクなので、`~/dotfiles/.claude/skills/unslop` にもリンクができる。これはマシン依存なので `install_agent_skills` と同じ仕組みで `.claude/skills/.gitignore` に載り、git には入らない。
+
+使うとき: Claude Code は `/unslop`、Codex は `$unslop`、omp は `/skill:unslop` か、頼み方から自動で選ばれる。
+
+### 任意の依存（dotfiles は入れない）
+
+サイトのスナップショット（`snapshot.mjs`）とストーリー動画（`story.mjs`）だけが次を使う。監査と修正だけなら不要。
+
+- Playwright と chromium: スキルを使うプロジェクトで `npm install -D playwright` と `npx playwright install chromium`
+- ffmpeg（動画のみ）: PATH 上に必要。`apt install ffmpeg` / `brew install ffmpeg`
+
+### 上流の更新を取り込む
+
+`skills/unslop/` を丸ごと置き換え、`NOTICE.md` のコミットと取り込み日を更新する。`SKILL.md` 冒頭の作者表示は消さない。
+
 ## ディスク掃除
 
 開発ツールのキャッシュは放置すると数百GB規模まで育ち、ディスク I/O を圧迫して端末全体が重くなる。
@@ -375,7 +405,7 @@ make runner-setup RUNNER_REPLACE=1   # 同名の runner が org にあるとき�
 
 そこで `runner-host-setup.sh` は、一時パスを含めない安定 PATH（`<home>/.local/share/fnm/aliases/default/bin:/opt/nvim/bin:...`。定義は `runner-path-guard.sh` の `runner_stable_path` に 1 つだけ）を次の 2 か所へ書く。`aliases/default` は node の更新に追従する。
 
-- `<runner dir>/.path`: 実効的に効く側。`fnm_multishells` を含む / `aliases/default/bin` を含まない / その PATH で `node` `npx` が引けない、のどれかに当たるときだけ安定 PATH へ書き直す（正常な `.path` は触らない。書き直す前に `.path.bak-<日時>` を残す）
+- `<runner dir>/.path`: 実効的に効く側。`fnm_multishells` を含む / `aliases/default/bin` を含まない / macOS で brew の Ruby を含まない / その PATH で `node` `npx` が引けない、のどれかに当たるときだけ安定 PATH へ書き直す（正常な `.path` は触らない。書き直す前に `.path.bak-<日時>` を残す）
 - `<runner dir>/.env`: `PATH=` 行を置き換える（重複しない）。`.path` と二重化になるが害は少ない
 
 `.path` / `.env` は runner の起動時にしか読まれないため、どちらかを変えたとき、稼働中の runner は、ジョブ（`Runner.Worker`）が走っていなければスクリプトが再起動し、走っていれば再起動を促すメッセージだけ出す。
@@ -411,7 +441,7 @@ xcode-select --install   # C コンパイラ（cc）。go test -race の cgo に
 # Homebrew は https://brew.sh の手順で入れる（Apple Silicon は /opt/homebrew）。スクリプトは自動で入れない
 ```
 
-colima / docker / docker-buildx / docker-compose / fnm / gh / jq / shellcheck / fish / zstd と、fnm の default の Node.js LTS は、足りなければ `make runner-setup` が runner ユーザーとして入れる（下の「ツールのインストール」）。
+colima / docker / docker-buildx / docker-compose / fnm / gh / jq / shellcheck / fish / zstd / ruby@3.4（Ruby 3.x と bundler）と、fnm の default の Node.js LTS は、足りなければ `make runner-setup` が runner ユーザーとして入れる（下の「ツールのインストール」）。Xcode 本体は入れないが、あれば `xcode-select` の切り替えとライセンス同意まで整える。bun は `./install.sh` で入る（5/5 で見える場所にあるかだけ確かめる）。
 
 Linux との違い:
 
@@ -423,8 +453,8 @@ Linux との違い:
 | Docker の起動 | `systemctl enable --now docker` と docker グループ | runner ユーザーで `brew services start colima`（runner ユーザーのログイン後に自動で上がる）。`docker info` が通るまで最大 2 分待つ。docker CLI は `~/.docker/config.json` の docker context `colima` で colima に繋ぐ（下記） |
 | サービス | systemd（`svc.sh` が unit を作る） | launchd（`svc.sh` が `~/Library/LaunchAgents/` に plist を作る。`svc.sh` は root を拒否するので runner ユーザーとして呼ぶ） |
 | `.path` のガード | drop-in の `ExecStartPre=` | plist の `ProgramArguments` を `path-guard.sh --exec <runner dir> <home>` に差し替える。ガードが `.path` を直してから `runsvc.sh` へ `exec` する。起動のたびに走り、修復内容は `~/Library/Logs/<label>/stdout.log` に出る |
-| 安定 PATH | `/opt/nvim/bin`・`/usr/games`・`/snap/bin` など | `/opt/homebrew/bin`・`/opt/homebrew/sbin` を入れ、Linux 専用のものを外す（定義は `runner_stable_path`） |
-| 5/5 確認 | `/proc` の `Runner.Listener` の PATH と docker グループ。`docker --version` と、`docker buildx version` / `docker compose version`（通らなければ NG を案内するだけで止めない） | `/proc` も docker グループも無いので、runner ユーザーの最小環境で `docker info` / `docker buildx version` / `docker compose version` と、`.path` の PATH で `node` / `npx` / `cc` が引けるかを確かめる |
+| 安定 PATH | `/opt/nvim/bin`・`/usr/games`・`/snap/bin` など | `/opt/homebrew/bin`・`/opt/homebrew/sbin` を入れ、Linux 専用のものを外す。brew の Ruby（`/opt/homebrew/opt/ruby@3.4/bin`。keg-only なので `/opt/homebrew/bin` には出ない）をシステムの `/usr/bin` の Ruby より先に置く（定義は `runner_stable_path` / `runner_ruby_bin_dir`） |
+| 5/5 確認 | `/proc` の `Runner.Listener` の PATH と docker グループ。`docker --version` と、`docker buildx version` / `docker compose version`（通らなければ NG を案内するだけで止めない） | `/proc` も docker グループも無いので、runner ユーザーの最小環境で `docker info` / `docker buildx version` / `docker compose version` と、`.path` の PATH で `node` / `npx` / `cc` が引けるかを確かめる。さらに iOS ビルドの前提として `xcodebuild -version`（Xcode 本体が無いホストは NG にせず表示だけ）と、`.path` の PATH で `ruby -v`（3.x）・`bundle -v`・`bun --version` を確かめる |
 | runner のラベル | `[self-hosted, linux, x64]` | `[self-hosted, macOS, ARM64]` |
 
 稼働中の runner に `.path` / `.env` / plist の変更を反映するときは、ジョブが無ければ `svc.sh stop` / `start` で再起動する（ジョブ実行中は再起動せず、手順を案内する）。`svc.sh start` の中身は `launchctl load -w` で、読み込み済みのときの挙動は実機で確かめていないため、稼働中は `start` を呼ばない設計にした。2 回続けて回しても、plist・`.path` は書き換わらず、再起動もしない（これもスタブでの確認のみ）。
@@ -444,14 +474,20 @@ Linux との違い:
 
 | OS | 入れるもの |
 |---|---|
-| macOS | Homebrew で `colima` `docker` `docker-buildx` `docker-compose` `fnm` `gh` `jq` `shellcheck` `fish` `zstd`、fnm で Node.js LTS（default に設定。runner の安定 PATH は fnm の `aliases/default/bin` を指すため）、`~/.docker/config.json` の docker context と `cliPluginsExtraDirs`（上の「docker の接続と buildx / compose」） |
+| macOS | Homebrew で `colima` `docker` `docker-buildx` `docker-compose` `fnm` `gh` `jq` `shellcheck` `fish` `zstd` `ruby@3.4`（iOS ビルド用の Ruby 3.x。bundler 同梱。システムの Ruby 2.6 は使わない）、fnm で Node.js LTS（default に設定。runner の安定 PATH は fnm の `aliases/default/bin` を指すため）、`~/.docker/config.json` の docker context と `cliPluginsExtraDirs`（上の「docker の接続と buildx / compose」） |
 | Linux | `apt` で `jq` `shellcheck` `fish`、`install.sh` と同じ関数（`lib/tools/fnm.sh` / `lib/tools/gh.sh`）で `fnm` と `gh`、fnm で Node.js LTS。build-essential / zstd と、docker.io ホストの Docker / Buildx / Compose は `runner-host-setup.sh` が入れる（docker-ce ホストでは docker 系は入れない）ので、`make runner-setup` からは呼ばず、単体で `make runner-tools` したときだけ使う |
 
 入れない（案内か表示だけ）もの:
 
 - **Homebrew 自体**: 無ければ自動では入れず、`https://brew.sh` の手順を案内して止まる。
 - **Xcode コマンドラインツール**: 無ければ `xcode-select --install` を案内して止まる（GUI の確認が出るため）。
-- **Xcode 本体（`/Applications/Xcode.app`）とコード署名の証明書**: スクリプトでは入れず、あるか／無いかを表示するだけ（無くても失敗にはしない）。必要なジョブがあれば手動で入れる。
+- **Xcode 本体（`/Applications/Xcode.app`。`XCODE_APP` で場所を変えられる）とコード署名の証明書**: スクリプトでは入れない（Xcode は App Store 経由、署名は Apple ID・秘密鍵が要る）。Xcode 本体が無いホストでは、無いと表示するだけで失敗にしない。署名証明書は、あるか／無いかを表示するだけ。fastlane match や署名の設定は対象外。
+- **fastlane / CocoaPods などの gem**: 各リポジトリの Gemfile で、CI がそのつど（`vendor/bundle` へ）入れる。dotfiles では入れない。
+
+Xcode 本体があるときだけ、iOS ビルド（Expo + fastlane）に要る 2 点を整える。どちらも root が要るので `sudo -n`（パスワードを聞かずに失敗する）で試し、できなければ切り替え・同意をせずにコマンドを案内して続ける（全体は失敗にしない）。`make runner-setup` では 1/5 が runner ユーザーに NOPASSWD の sudo を入れるので通る。`make runner-tools` を単体で流し、NOPASSWD が無いときは案内になる。
+
+- `xcode-select -p` が Xcode 本体（`<Xcode.app>/Contents/Developer`）を向いていなければ `sudo xcode-select -s` で切り替える（コマンドラインツールを向いたままだと `xcodebuild` が動かない）。
+- ライセンスに同意済みでなければ（`xcodebuild -license check`）`sudo xcodebuild -license accept` を試す。
 
 1 つ入れるのに失敗しても残りは試し、最後に失敗したものを列挙して失敗で終わる。
 
