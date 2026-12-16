@@ -34,10 +34,11 @@ description: git worktree で隔離した環境でバグ調査・修正・回帰
 3. 現在のブランチをベースブランチとして記録する（PR のマージ先）
    - `git branch --show-current` を実行し、結果をユーザーに「ベースブランチ: <ブランチ名>」と明示的に表示する
    - このブランチ名をフェーズ4のPR作成時まで保持する
+   - cwd が無い（未指定・存在しない・git 管理外）ときは現在のブランチが無い。依頼にベースが書かれていればそれを使い、無ければ `ask` で聞く。推測しない
 4. 作業ブランチ名を決定する
    - Issue 指定: `fix/#<Issue番号>` （例: `fix/#42`）
    - テキスト / 引数なし: `fix/<バグの要約>` （例: `fix/login-500-error`）
-5. **git worktree を作成する**（手順は `references/worktree-setup.md` を参照）
+5. **git worktree を作成する**（手順は `references/worktree-setup.md` を参照。cwd が無い・リポジトリのルートのときは、作業の最初に `git fetch origin` → `git worktree add --no-track -b <作業ブランチ> /mnt/nvme/<org>/.wt/<名前> origin/<ベース>` で作ってそこで作業する）
 6. todo でタスクを管理する
 
 ## フェーズ2: 原因調査
@@ -75,19 +76,23 @@ description: git worktree で隔離した環境でバグ調査・修正・回帰
 
 ## フェーズ4: プルリクエスト
 
-1. **worktree ディレクトリ内で** `git push -u origin <作業ブランチ>` を実行
+1. **worktree ディレクトリ内で** `git push -u origin HEAD:refs/heads/<作業ブランチ>` を実行する（宛先を必ず明示する。素の `git push` は使わない）
 2. `gh pr create --base <ベースブランチ>` でPRを作成
    - **ベースブランチはフェーズ1で記録した開始時のブランチを指定する。`main` や `master` にフォールバックしないこと。**
    - 不明な場合は `git log --oneline --graph HEAD...main` 等で分岐元を確認する
    - Issue 指定時: タイトルに Issue 番号を含め、PR作成後に `gh pr edit <PR番号> --add-issue <Issue URL>` でリンクする（Closes は使わない）
    - PR本文: バグの症状・原因・修正サマリー + 手動チェックリスト（`templates/pr-checklist.md` を参照）
 3. 修正サマリーと **worktree パス** をユーザーに報告する
+4. **返却前の確認をレポートの最後に書く**: PR を出したあと、終える前に、`../pr-report/SKILL.md` の「返却前の確認」の形で PR URL・head・コミット本数・署名・PR 本文・CI・mergeStateStatus を書く。依頼が「PR 本文は Refs #N だけ」なら `refs-only=N` で本文を確かめ、違っていれば `gh pr edit --body` で直してから書く
 
 報告例:
 ```
 ## 完了
 - PR: <URL>
 - Worktree: <パス>（確認後 `git worktree remove <パス>` で削除可能）
+
+## 返却前の確認
+（`../pr-report/SKILL.md` の書式）
 ```
 
 ## ルール
