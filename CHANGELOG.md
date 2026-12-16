@@ -33,6 +33,7 @@
 - Add swarm-console to install pipeline / 最新リリースの `swarm-console_<版>_linux_amd64` を `SHA256SUMS` で sha256 照合してから `~/bin/swarm-console/swarm-console` に通常ファイルで配置する（照合が合わなければ何も置かず失敗。シンボリックリンクにしない＝自己更新の条件。配置済みならスキップし、更新は本体の自己更新に任せる）。`make swarm-console` / `./install.sh swarm_console` で単独実行できる。linux/amd64 以外はスキップ
 - Register swarm-console as a systemd user service / `systemd/swarm-console.service`（上流の `deploy/swarm-console.service` と同じ）を `~/.config/systemd/user` にリンクし、`daemon-reload` → `enable` → `loginctl enable-linger` まで行う。`config.toml` が無ければ起動せず設定の手順（`setup` / `token add`）を表示する。`config.toml` とトークンはマシンごと・秘密なので dotfiles では管理しない（作り方は README）
 - Add `~/bin/swarm-console` to PATH / `fish/conf.d/paths.fish` と `shell/paths.sh` の両方に追加（`~/bin` にリンクは張らず、フォルダそのものを通す）
+- Add unslop skill (CC BY 4.0) / [heydamir/unslop](https://github.com/heydamir/unslop) の `skills/unslop` を上流のまま `.agents/skills/unslop/` に取り込み（取り込み元は `a6f121e`。作者・ライセンス・出典・変更点は `NOTICE.md`）。実体は 1 か所で、`link_local_agent_skills` が `~/.agents/skills`（Codex）→ `~/.claude/skills`（Claude Code / omp）・`~/.codex/skills`・`~/.cursor/skills` へ symlink する。`install.sh` に組み込み済み。Playwright（chromium）と ffmpeg は任意の依存で dotfiles は入れない（README）
 - Select the runner-setup org from a list / `make runner-setup` は登録先の org の既定（`ousiassllc`）を持たなくなった。端末から実行すると、`gh` で取った owner の org の一覧から番号で選び、「この org に、この名前・group で登録します」の確認（`y` のときだけ登録）を取る。`RUNNER_ORG` があればその org が初期選択（空の Enter で採用）。端末が無いときは `RUNNER_ORG` の指定でだけ登録し、無ければ何も登録せずに指定方法を出してエラーで止まる。設定ファイル（`~/.env`）からの自動決定はしない。登録済みのホストの再実行には影響しない
 
 ### 🐛 Bug Fixes / バグ修正
@@ -44,6 +45,7 @@
 
 - Add `tests/ousiass_design_check_test.sh` / `.claude` と `.codex` の ousiass-design 参照ファイル・テンプレートの一致、基準 SHA の整合、`check-criteria.md` の T6〜T8 / B 検出レシピを `grep -E` に読み替えて `tests/fixtures/ousiass-design-check/` の見本から期待どおりの候補を拾うことを確認する（`rg` 無しの CI・macOS でも動く。レシピは候補検出のみで合否は判定しない）（#77）
 - Add `tests/swarm_console_install_test.sh` / curl・systemctl・loginctl・uname をスタブにして、sha256 照合（不一致は失敗・何も置かない）、配置済みスキップ、config.toml の有無での起動可否、linger、対象外環境を検証する。`make test` に組み込み済み
+- Add `tests/agent_skills_link_test.sh` / HOME を一時ディレクトリにして、取り込み済み skill が Codex・Claude Code・omp・Cursor の読み場所すべてから実体 1 か所に解決されること、再実行で変化しないこと、自作 skill を上書きしないこと、bunx が無くても動くことを検証する。`make test` に組み込み済み
 - Add `tests/cloudflared_install_test.sh` / sudo・curl・apt-get をスタブ（`/etc` は一時ディレクトリへ付け替え）にして、lsb_release が `resolute` を返す環境でも apt ソースが `any main` になること、古い codename の既存 `cloudflared.list` が（導入済み・update 経路も含めて）上書きされることを検証する。`make test` に組み込み済み。最初の `apt-get update`（`install_packages` / `update_packages`）より前に古い list が直ること、any の list は書き直さないこと、list が無ければ作らないことも検証する（`apt-get` スタブは古い codename の list があると `update` で Release エラーにする）
 
 ## [v0.13.0] - 2026-09-29
