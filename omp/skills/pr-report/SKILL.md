@@ -119,6 +119,28 @@ PR・Issue へのコメント、レビュー送信、ラベル・draft・base �
 
 最後に、出力先のパスと、フラグ（head 不一致・必須チェックの失敗や pending・`body_extra`・署名なし）を 1 行ずつチャットに返す。
 
+## 返却前の確認（PR を出した側が使う）
+
+PR を出したあと、終える前に、返すレポートの**最後**へ次の形で書く（`bug-fix-wt` と、single-pr の sweep が呼ぶ）。値の取り方は手順 1〜6 と同じ。違いは次の 3 点だけ。
+
+- 自分が push した head を `git rev-parse HEAD` で控え、手順 1 の `headRefOid` と全桁で比べる
+- pending のチェックがあれば `gh pr checks <N> -R <repo> --watch` で終わるまで待ってから書く（pending のまま書かない）
+- Signed-off-by は `git log --format=%B origin/<base>..<head>` で `^Signed-off-by: ` の有無をコミットごとに見る。GitHub Verified は `gh api repos/<repo>/compare/<base>...<head>` の `commit.verification.verified`（`reason` も）。2 つを混ぜない
+
+依頼が「PR 本文は `Refs #N` だけ」なら `refs-only=N` として手順 5〜6 を行う（`gh pr view` で確かめ、違っていれば `gh pr edit --body` で直し、取り直して一致を確かめてから書く）。そう言われていなければ本文は直さず、あるまま書く。
+
+```
+## 返却前の確認
+- PR: <URL>
+- head: <40桁>（push した HEAD と 一致 / 不一致）
+- コミット: <N> 本（`gh api repos/<repo>/compare/<base>...<head>` の total_commits）
+- Signed-off-by: あり / なし（<n>/<N> 本。git log）
+- GitHub Verified: あり / なし（<n>/<N> 本。compare の commit.verification。reason: <...>）
+- PR 本文: <全文 または Refs #N のみ>（依頼が Refs のみ: 確認済み / 直した（直す前: <本文>））
+- CI: <チェック名>: <success|failure|skipped（理由）>, ...
+- mergeStateStatus: <CLEAN など>
+```
+
 ## ルール
 
 - 値は報告の文面ではなく、`gh` で自分で取った結果から書く

@@ -17,6 +17,8 @@ from the second call on they become an **empty string and an undefined function*
 
 ### P-0-0. Generate the prelude (once, at the very start of P-0)
 
+**If there is no cwd (not given, nonexistent, not under git), before P-0-0** `cd` into the local clone of the repository named in the request (`/mnt/nvme/<org>/<repo>`) (`SWEEP_DIR` is derived via `git rev-parse`; it only hosts `.sweep`, never commit there). If the clone cannot be identified from the request, do not `ask`: return a failure with the reason and stop.
+
 ```bash
 SWEEP_DIR="${CLAUDE_PROJECT_DIR:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}/.sweep"
 mkdir -p "$SWEEP_DIR"
@@ -102,10 +104,35 @@ Take care that a later initialization does not overwrite the whole state.json an
 
 `mode` is the sole basis for later phase branching. Do not re-read whether arguments were given.
 
+### P-0-3a. Prepare a working worktree (when cwd is missing or is the repository root)
+
+The working tree where the main thread commits and pushes is created separately from the owner's checkout. Right after the base is settled in P-0-3, classify cwd with the table below.
+
+| cwd | What to do |
+|---|---|
+| Missing (not given, nonexistent, not under git) | Already `cd`-ed into the clone before P-0-0 (above). Treat the same as the repository-root row |
+| Repository root (`git rev-parse --git-dir` equals `--git-common-dir`) | Create a worktree as below |
+| Already a linked worktree (the two differ) | Do not create one. Work there |
+
+```bash
+git fetch origin
+git worktree add --no-track -b "$work_branch" "/mnt/nvme/<org>/.wt/<name>" "origin/$base_branch"
+cd "/mnt/nvme/<org>/.wt/<name>"
+source "$SWEEP_DIR/prelude.sh"   # main_worktree now points at the new worktree
+```
+
+- `work_branch`: for `single-pr`, the integration branch `$int_branch` (named the same way as in S-0-2). For `multi-pr`, `sweep/<skill_name>-<YYYYmmdd-HHMMSS>` (not pushed unless the main thread commits)
+- `<name>`: `<repo>-<work_branch with / replaced by ->`. `<org>` is the clone's owner
+- `--no-track`: if the new branch had the base as its upstream, a bare `git push` would head for the base branch
+- Always push with an explicit destination: `git push -u origin HEAD:refs/heads/<work_branch>` (every later sweep push does the same; see `single-branch-mode.md`)
+- If creation fails, do not work in the owner's checkout instead. Stop and report
+- Add no `ask`. The omission condition of P-0-2 (`--single-pr` / `--multi-pr` and `--base` both given) is unchanged by this step
+- Finish this step **before** P-0-5. The prelude is sourced again after the `cd`, so `$main_worktree` points at the **new worktree**, and the P-0-5 cleanliness check and `assert_not_base` look there (a dirty owner checkout does not fail them; the owner's checkout is never touched)
+
 ### P-0-4. Continuation per mode
 
 - `single-pr` → proceed to **S-0-2** of `single-branch-mode.md` (the base confirmation of S-0-1 is already done here)
-- `multi-pr` → to phase 1 of normal mode. Leave the main working tree on `$base_branch`
+- `multi-pr` → to phase 1 of normal mode. Leave the main working tree on `$base_branch` (if P-0-3a created a worktree, it stays on that work branch; never check out the base)
 
 ### P-0-5. Confirm the main working tree is clean
 
@@ -164,6 +191,8 @@ Do not try to fix it automatically with `git reset` / `git checkout -f` etc.
 - **Skipping P-0 and entering phase 1** (the worktree's branch origin gets decided with the base unconfirmed)
 - **Adopting the current HEAD / `develop` / `main` without asking for the base branch**
 - **Doing substitute work in the main repository when worktree creation fails** (the main cause of direct commits)
+- **Committing / pushing in the owner's checkout while cwd is missing or the repository root** (create a worktree per P-0-3a)
+- **Omitting the destination of `git push`** (write `git push -u origin HEAD:refs/heads/<branch>`; a bare `git push` heads wherever the upstream config points, possibly the base branch)
 - **Automatically "fixing" a state caught by the guard with `git reset` / `git checkout -f` / `git stash` and continuing** (policy is pre-guard only. Hand it back to a human)
 - **Judging `mode` from arguments each time without writing it to state.json** (interpretation drifts between phases)
 - **Assuming shell variables / functions survive until the next Bash call** (the Bash tool is a new shell every time. `$base_branch` becomes an empty string and `assert_not_base` becomes undefined, so the guard passes silently. Source the prelude every time)

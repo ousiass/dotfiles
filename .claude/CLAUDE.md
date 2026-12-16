@@ -34,12 +34,13 @@
 - コミットは `git commit -s`（Signed-off-by を付ける）。cherry-pick も `-s`（cherry-pick はガードでは見ない。ルールとして守る）。
 - コミットメッセージ（`-m` / `-F`）に閉じキーワード（`close(s|d)` / `fix(es|ed)` / `resolve(s|d)` ＋ 任意の `:` ＋ `#N` / `owner/repo#N`）を書かない。Issue は `Refs #N` で参照する（デフォルトブランチへ入ると Issue が勝手に閉じるため）。
 - `git commit` / `git push` で `--no-verify` を使わないこと。pre-commit および pre-push フックは必ず通す。フックが失敗した場合はスキップせず、原因を調査・修正する。
+- `--amend`・rebase・force push・`reset --hard` は使わない。直しは新しいコミットを足す。
 
 ## Git Merge
 - PR をマージする際は squash せず、マージコミット方式（merge commit）を使うこと。
 - `gh pr merge` を使う場合は `--merge` を明示する（`--squash` / `--rebase` は使わない）。
-- ローカルで `git merge` する場合も fast-forward ではなく `--no-ff` でマージコミットを残す。
-- ローカルで `git merge` する場合は `--signoff` を付ける（`git merge --signoff --no-ff <ブランチ>`）。
+- ローカルで `git merge` する場合は、fast-forward ではなく `--no-ff` でマージコミットを残し、`--signoff` を付ける。
+- PR のブランチを含め、リモートブランチは作業用でも削除しない（削除はローカルのブランチだけ）。`gh pr merge` に `--delete-branch` を付けない。
 
 ## Git ガード
 - `git` / `gh` の危険な操作は、実行前に `.claude/hooks/guard-git.sh` が止める（exit 2 と 1 行の理由）。Claude Code は `settings.json` の `PreToolUse`（matcher `Bash`）、omp は `omp/extensions/git-guard.ts`（`tool_call` で同じスクリプトを呼ぶ）から使う。判定ロジックは 1 本で、`&&` `;` `|` でつないだコマンドや `bash -c` の中身も見る。
@@ -62,6 +63,7 @@
 - build・vet・lint・test は 1 本のコマンドに詰めず、別々のコマンドで 1 つずつ実行する。
 - sweep 系スキルの並列数は既定 5。ホストが高負荷（1 分間の load average が `nproc` を超える）のときは 3 まで下げる。
 - 負荷の確認は `uptime`（load average を `nproc` と比べる）。
+- プロセスを止めるときは `ps` / `pgrep` で PID を確かめ、PID を指定して止める（`pkill` / `killall` / 名前指定の kill は使わない）。
 
 ## 指示の遵守
 - 指示で実装方式が決まっている場合は、別の方式に置き換えない。
@@ -86,6 +88,8 @@ CI が赤のまま `状態: 完了` と書かない。
 判断待ちで止まるときは、報告ファイル（`/tmp/swarm-console/reports/0_<位置>.md` 等）にも同じ1行目を書いてから止まる。
 追記（`## 追記2` など）を書くときも、ファイルの1行目の状態をその時点のものに書き換える。
 ペインの終了（/exit・cd ~・clear）は窓口役がやる。自分ではせず、報告にも未実施と書かない。
+
+秘密の値（トークン・鍵・パスワード）は、チャット・ログ・報告のどこにも出さない。
 
 呼び出し元から返答形式（JSON のみ等）・「停止しない」・「CI 待ちは呼び出し元が行う」と指示されている場合は、その指示を優先する（止まらず、できなければ failure として返す）。
 

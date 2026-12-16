@@ -815,6 +815,7 @@ mapfile -t spinoff_deferred < <(echo "$spinoff_json" | jq -r '.[] | select(.high
 ### 3-1. 完了報告
 
 1. 処理した Issue 番号と PR URL の一覧を表でまとめる（**全 round 通算**）
+   - PR を出したモード（multi-pr / single-pr）では、レポートの**最後**に PR ごと（single-pr は最終 PR 1 本）の「返却前の確認」を `../pr-report/SKILL.md` の書式で書く（head 40 桁・コミット本数・Signed-off-by と GitHub Verified・PR 本文・CI・mergeStateStatus）。依頼が「PR 本文は `Refs #N` だけ」なら `refs-only=N` で確かめ、違っていれば `gh pr edit --body` で直してから書く
 2. **`$SWEEP_DIR/metrics.jsonl` の今回 sweep 分から所要時間・失敗内訳を集計してユーザーに表示**
 3. キューファイルが空（`wc -l < "$SWEEP_DIR/queue.txt"` が 0）であることを確認
 4. `git worktree prune` で（ディレクトリが既に無くなっている）残存 worktree の参照だけ掃除する。

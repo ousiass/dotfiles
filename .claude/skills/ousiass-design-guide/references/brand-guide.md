@@ -4,11 +4,11 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `5d816f8`（フル SHA `5d816f8fde675938647d43d521441c40d9a13b77`。PR #5 のマージコミットで、PR #4 の見出し変更を含む）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide main `cd2d0fb5` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 main の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は brand-guide 側の改定に合わせた記述で、固定 SHA は未更新（brand-guide 側のマージ後に更新する）。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は brand-guide PR #102（未マージ）の提案値で、公開値になるまでは提案として扱う
+- 要約の取り込み時点: `2aa23ad`（フル SHA `2aa23ad52c9fb664c6ff5857312e26aa055a6726`。2aa23ad は brand-guide PR #103 の head で、親は cfee15d（#103 の一つ前の head。その下が ff36156 = PR #102 のマージコミット）。#103 のマージ後に、マージコミットの SHA へ上げ直す）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページに一文が無く、本要約側の明記。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値 PR #103 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）。
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
-  - ソース: https://github.com/ousiassllc/brand-guide/blob/5d816f8fde675938647d43d521441c40d9a13b77/index.html ・ `.../tokens-preview.html`（同じ SHA）
+  - ソース: https://github.com/ousiassllc/brand-guide/blob/2aa23ad52c9fb664c6ff5857312e26aa055a6726/index.html ・ `.../tokens-preview.html`（同じ SHA）
 - ガイドの README は「下書き」と表記している。値の確定状況はページ上の表記が正
 
 全プロダクト共通。ライト / ダークの両方が必須。UI はほぼ無彩色で、静かで余白の多い画面を基本にする。
@@ -55,7 +55,7 @@
 | `--danger` | `#7a4545` | `#c49a9a` | エラー・破壊的操作 |
 | `--info` | `#4a5a6a` | `#9aabbc` | お知らせ |
 
-ステータスのピル・バッジ: 文字 `var(--状態)`・枠 `color-mix(in srgb, var(--状態) 40%, transparent)`・地 `color-mix(in srgb, var(--状態) 10%, transparent)`・`--r-full`。使える色相は上記 4 トークンだけ（ピンク・ローズ等は禁止。中立の「下書き」だけは `--mute`）。
+ステータスのピル・バッジ: 文字 `var(--状態)`・枠 `color-mix(in srgb, var(--状態) 40%, transparent)`・地 `color-mix(in srgb, var(--状態) 10%, transparent)`・`--r-full`。使える色相は上記 4 トークンだけ（ピンク・ローズ等は禁止）。中立（下書き・未導入など状態色を持たない）のステータスピルは、地 `--surface-sel`・文字 `--mute-on-soft`・`--r-full`・縁なし（見本 `.pill.neu`）。状態色のピル（文字 `var(--状態)`・枠 40%・地 10%）とは別の形。
 
 状態はアイコン＋文言＋状態色で伝える。色だけで意味を伝えない。鮮やかな原色は使わない。
 
@@ -108,9 +108,10 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(0, 0, 0, 0.35);
   ```
 - ガラスは Dark だけの規定。Light は変えない。角丸は今のまま（部品ごとの `--r-*`）
+- 浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない
 - `backdrop-filter` が使えない環境では、不透明の `#1c1c1a`（`--surface`）にし、縁 `--surface-border` とハイライト `--surface-highlight` を付ける
 - 白い内容（PDF・ドキュメント・淡いプレビュー）の上に開くモーダルは、ガラスにせず不透明の `#1c1c1a` にする（白が透けると面が中間グレーになり、`--mute` が AA を割る）。この不透明のモーダルにも縁 `--surface-border` とハイライト `--surface-highlight` を付ける
-- ガラスの下でも文字が読めること（`--mute` を含め通常テキスト AA 4.5:1 以上）
+- ガラスの下でも文字が読めること（`--mute` を含め通常テキスト AA 4.5:1 以上）。白い下地の上の浮かぶガラス（`rgba(20, 20, 18, .42)` を `#ffffff` に重ねた色）では `--ink` が 2.74:1 しか出ず 7:1 に届かない。だから上の規定で不透明の `--surface` にする（`--ink` は `#1c1c1a` の上で 17.07:1）
 
 ### ソフトガラスと不透明（Dark の普通の内容の面）
 
@@ -127,7 +128,7 @@
   box-shadow: inset 0 1px 0 var(--surface-soft-highlight);
   ```
 - `backdrop-filter` が使えない環境では、`@supports not (backdrop-filter: blur(1px))` で `#1c1c1a` に `--surface-border` と `--surface-highlight` を付けた形に落とす
-- **不透明**（`--surface` `#1c1c1a`・縁 `--surface-border`・ハイライト `--surface-highlight`）を使うのは、ターミナル・ログ・コード・長い表・メール本文など文字がびっしり詰まった面と、白い中身の上のモーダルだけ。一覧・カード・パネルを不透明にしない
+- **不透明**（`--surface` `#1c1c1a`・縁 `--surface-border`・ハイライト `--surface-highlight`）を使うのは、ターミナル・ログ・コード・長い表・メール本文など文字がびっしり詰まった面と、白い中身の上のモーダル、下が写真・映像・白い資料になりうる浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）だけ。一覧・カード・パネルを不透明にしない
 - ソフトガラスの上の文字は、地の光のいちばん明るいところの上（合成後の背景色）で `--ink` 7:1 以上・`--mute` 4.5:1 以上。右上の光の中心 `#212121` に `rgba(20, 20, 18, .55)` を重ねると `#1a1a19` で、`--ink` 17.42:1・`--mute` 5.13:1（インクの上 `#0e0e0e` に重ねた `#111110` では 18.89:1・5.56:1）。選択行 `#2a2a2a` の上の `--mute-on-soft` `#9c9c9f` は 5.24:1（4.5:1 以上）
 
 ## 2. タイポグラフィ
@@ -210,7 +211,7 @@
 - **進捗**: track `--accent-soft` / fill `--accent` / 6px / `--r-full`。スピナーは 20px・2px（track `--accent-soft`・先端 `--accent`）
 - **ステータスピル**: 完了・保留・エラー・情報・下書き。状態色の細枠＋薄い地。文言必須
 - **インラインアラート**: お知らせ / 成功 / 注意 / エラーの 4 種。アイコン＋見出し＋本文。出現はフェードイン 320ms、消去はフェードアウト 240ms
-- **トースト**: 画面下中央（端から 24）・高さ 40・ピル・Light は `--ink` 地に `--bone` 字、Dark はガラス面（§1「ガラス」）。3 秒（アクション付き 5 秒）で自動消去。同時 1 つ（新しいものが前を置き換え）。1 行の短文。アクションは 1 つまで（SemiBold「元に戻す」）。エラー詳細・フォーム検証・確認・破壊的操作には使わない（モーダル / インラインアラート）。トークン案: `--toast-h` 40 / `--toast-duration` 3s / `--toast-duration-action` 5s / `--toast-offset` 24px
+- **トースト**: 画面下中央（端から 24）・高さ 40・ピル・Light は `--ink` 地に `--bone` 字、Dark はガラス面（§1「ガラス」。`backdrop-filter` がなければ不透明の `--surface` `#1c1c1a` に `--ink` 字。下が写真・映像・白い資料になりうる画面では不透明の `--surface`）。3 秒（アクション付き 5 秒）で自動消去。同時 1 つ（新しいものが前を置き換え）。1 行の短文。アクションは 1 つまで（SemiBold「元に戻す」）。エラー詳細・フォーム検証・確認・破壊的操作には使わない（モーダル / インラインアラート）。トークン案: `--toast-h` 40 / `--toast-duration` 3s / `--toast-duration-action` 5s / `--toast-offset` 24px
 - **スナックバー**: 画面下（端寄せ可）・`--surface` + border・やや長め・戻せる操作の結果（アーカイブしました＋元に戻す）。迷ったら「戻せる作業結果 → スナック、一瞬の確認 → トースト」
 - **空状態**: 破線 border・`--r-lg`・padding 48/24・アイコン（`--icon-xl` 32 可）＋文言＋主ボタン
 - **テーブル**: 見出し行 SemiBold 12 `--mute` ＋下線 1px。本文 Regular 14。数値列は JetBrains Mono 右寄せ。行ホバーはダークで `--row-hover`、ライトは従来どおり `--accent-soft`。padding 上下 10 / 左右 12（compact は 6 / 8）。トークン: `--table-pad-y` `--table-pad-x` `--table-pad-y-compact` `--table-pad-x-compact` `--table-head-size` `--table-body-size` `--table-row-hover` `--table-divider`
