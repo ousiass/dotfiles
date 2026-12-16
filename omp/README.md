@@ -222,6 +222,18 @@ WATCHDOG の各節（番号つき）には、`evals/`（e2e eval 基盤、#56）
 lock の鮮度（heartbeat 2時間）と PID の親子関係で「自分が持ち主の sweep か」を判定するのは
 Claude Code 版フックと同じ。別セッションの sweep や放置された lock では停止を許可する。
 
+### git-guard.ts
+
+bash ツールの実行前に `.claude/hooks/guard-git.sh`（Claude Code の `PreToolUse` フックと同じスクリプト）を呼び、
+exit 2 なら `{ block: true, reason }` を返す（`tool_call` は実行前に block できるイベント）。判定ロジックは
+シェルスクリプト側の 1 本だけで、拡張は `{"tool_input":{"command":...}}` を stdin に渡して結果を橋渡しするだけ。
+スクリプトは `$HOME/.claude/hooks/guard-git.sh`（`~/.claude` は dotfiles の `.claude` へのリンク）を見る。
+無い・起動できない・10 秒で終わらない・exit 2 以外のときは止めない（ガード自体の不調で bash を全面停止させない）。
+止めないときは UI に `git-guard: ...（ガードは効いていない）` と警告を 1 行出す。
+
+止める操作は `.claude/CLAUDE.md` の「Git ガード」。`git merge` は `--signoff` 必須だが、`--abort` / `--continue` / `--quit`
+は新しいマージコミットを作らないので許可する。eval ツールの prelude（`sh()` など）は `tool_call` を発火しないので対象外。
+
 ## agents/
 
 omp は `.claude/agents` を意図的にスキップする（frontmatter 契約が別物）ため、専用の実体を置く。
