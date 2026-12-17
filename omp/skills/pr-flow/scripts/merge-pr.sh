@@ -15,7 +15,9 @@
 #   0   マージした: `MERGED: PR #<n> merge=<マージコミット> parents=<親 1>,<親 2>`
 #       （マージ直後にマージコミットを読めなかったときは `merge=unknown parents=unknown`。マージはされている）
 #   10  マージしない（条件を満たさない）: `STOP: <理由>`
-#   11  マージを試みたが済まなかった: `STOP: <理由>`
+#   11  マージを試みたが済まなかった（gh pr merge の失敗、またはマージ後も OPEN。読み直して確かめた）: `STOP: <理由>`
+#   12  マージ操作のあとに state を読めず、マージされたか確認できない: `STOP: マージされたか確認できない（…）`
+#       （マージしていないとは限らない。呼び出し側は「マージしていない」と報告せず、読み直すか判断待ちにする）
 #   2   引数が不正（標準エラーに理由）
 #   1   マージの前に gh pr view が読めなかった（STOP の行は出ない。マージはしていない）
 set -euo pipefail
@@ -82,17 +84,41 @@ if [[ "$check_only" -eq 1 ]]; then
     exit 0
 fi
 
-gh pr merge "$pr" --merge --match-head-commit "$sha" >&2 || stop "gh pr merge が失敗した" 11
+# gh pr merge の終了コードは、すぐ判定せず控える。サーバー側ではマージが済んでいて、応答だけ失敗することがある
+# （タイムアウトなど）。「マージしていない」と決めつけず、state を読み直して決める。
+merge_rc=0
+gh pr merge "$pr" --merge --match-head-commit "$sha" >&2 || merge_rc=$?
 
-# マージ直後は mergeCommit が遅れて付くことがある。3 回まで読み直す
+# マージ後の state と mergeCommit を、読めるまで 3 回まで読み直す（mergeCommit は遅れて付くことがある）。
+# gh pr view が失敗しても state は空のままにして、後で「確認できない」と区別する。
+state=""
 merge_sha=""
 for attempt in 1 2 3; do
-    merged="$(gh pr view "$pr" --json state,mergeCommit || true)"
-    [[ "$(jq -r .state <<<"$merged")" == "MERGED" ]] || stop "マージ後の state が MERGED でない（$(jq -r .state <<<"$merged")）" 11
-    merge_sha="$(jq -r '.mergeCommit.oid // empty' <<<"$merged")"
-    [[ -z "$merge_sha" && "$attempt" -lt 3 ]] || break
-    sleep "${PR_FLOW_RETRY_SLEEP:-5}"
+    merged="$(gh pr view "$pr" --json state,mergeCommit 2>/dev/null || true)"
+    state="$(jq -r '.state // empty' <<<"$merged" 2>/dev/null || true)"
+    merge_sha="$(jq -r '.mergeCommit.oid // empty' <<<"$merged" 2>/dev/null || true)"
+    case "$state" in
+    OPEN | CLOSED) break ;; # 読めて、マージされていない
+    MERGED) [[ -z "$merge_sha" ]] || break ;;
+    esac
+    [[ "$attempt" -lt 3 ]] && sleep "${PR_FLOW_RETRY_SLEEP:-5}"
 done
+
+case "$state" in
+MERGED) ;;
+OPEN | CLOSED)
+    if [[ "$merge_rc" -ne 0 ]]; then
+        echo "gh pr merge の終了コード=${merge_rc}（読み直した state=${state}）" >&2
+        stop "gh pr merge が失敗した" 11
+    fi
+    stop "マージ後の state が MERGED でない（${state}）" 11
+    ;;
+*)
+    # マージされたかどうか分からない。「マージしていない」とは言わない
+    stop "マージされたか確認できない（マージ操作のあとに gh pr view が読めない。gh pr merge の終了コード=${merge_rc}）" 12
+    ;;
+esac
+
 # マージ済みなのに SHA だけ読めないときは、マージしたことを隠さない（STOP にしない）
 [[ -n "$merge_sha" ]] || {
     echo "MERGED: PR #$pr merge=unknown parents=unknown"

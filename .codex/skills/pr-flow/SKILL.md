@@ -108,8 +108,9 @@ gh pr checks <PR>
 
 ```bash
 main_repo="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-git fetch origin "<baseRefName>" "refs/pull/<PR>/head"
-git cat-file -e "<レビュー対象の head>^{commit}"   # 無ければ、同じリポジトリの PR は `git fetch origin "<headRefName>"` も実行し、もう一度確かめる。それでも無ければ状態 `失敗`
+# refspec は明示する（remote の既定の fetch 設定に頼らない。`+` は force-push された head も受けるため）
+git fetch origin "+refs/heads/<baseRefName>:refs/remotes/origin/<baseRefName>" "+refs/pull/<PR>/head:refs/remotes/origin/pull/<PR>/head"
+git cat-file -e "<レビュー対象の head>^{commit}"   # 無ければ、同じリポジトリの PR は `git fetch origin "+refs/heads/<headRefName>:refs/remotes/origin/<headRefName>"` も実行し、もう一度確かめる。それでも無ければ状態 `失敗`
 wt="${main_repo}-pr-flow-<PR>-$(date -u +%Y%m%d-%H%M%S)"
 # fix のとき: ローカルのブランチを作る（PR のブランチそのものは触らない）
 git worktree add -b "pr-flow/<PR>-$(date -u +%Y%m%d-%H%M%S)" "$wt" <レビュー対象の head>
@@ -176,7 +177,7 @@ gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> -f query='query($owner
   gh pr comment <PR> --body-file <コメントのファイル>
   ```
 
-  本文は、判定・レビューした head（フル SHA）・指摘の一覧（場所と内容）・直したもの（`fix` のとき。push 後の head）・CI の結果。マージの結果（した・しない）は、投稿の時点では決まっていないので書かず、最終報告にだけ書く。マージの手前で止まる見込みかを書くときは、`scripts/merge-pr.sh --check <PR> <SHA>`（読むだけ）の結果を使う。シークレットが入っていないか読み直してから投稿する。投稿は、手順 3 のあと（直したものが決まってから）に 1 回だけ
+  本文は、判定・レビューした head（フル SHA）・指摘の一覧（場所と内容）・直したもの（`fix` のとき。push 後の head）・CI の結果。マージの結果（した・しない）は、投稿の時点では決まっていないので書かず、最終報告にだけ書く。マージの手前で止まる見込みかを書くときは、`scripts/merge-pr.sh --check <PR> <SHA>`（読むだけ）の結果を使う（`--check` は 40 桁の head SHA が無いと使えない。`--head` が無いときは `--check` を呼ばず、「head SHA が渡されていない」と書く）。シークレットが入っていないか読み直してから投稿する。投稿は、手順 3 のあと（直したものが決まってから）に 1 回だけ
 
 ### 5. マージ（実効のモードが `merge` のときだけ）
 
@@ -184,14 +185,42 @@ gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> -f query='query($owner
 
 - 判定が「レビュー OK」で、直しの push をしていない（push していれば、head が `--head` と変わるのでマージしない。直したものは、人が見直してから別に頼む）
 - `--head` の 40 桁の SHA が渡され、PR の `headRefOid` と一致する（手順 3 の push 後の head ではなく、**渡された SHA との一致**）
-- CI の全チェックが成功し、コンフリクトが無く、ドラフトでない（`merge-pr.sh` が確かめる）
-- マージで GitHub に自動で閉じられる Issue が無い：`closingIssuesReferences`（手順 1）のうち OPEN のものがあり、`baseRefName` がデフォルトブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）と同じなら、マージするとその Issue が閉じてしまう。マージせず、その番号を報告して止める（このスキルは Issue を close しない。マージは `merge-closeout` で `--close` を決めて行う）
+- CI の全チェックが成功し、コンフリクトが無く、ドラフトでない（`merge-pr.sh` が確かめる。CI が未了だけが理由なら、下の「CI の完了を待つ」）
+- マージで GitHub に自動で閉じられる Issue が無い：`baseRefName` がデフォルトブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）と同じなら、`closingIssuesReferences`（手順 1）の Issue は、マージするとその Issue が閉じてしまう。`closingIssuesReferences` には状態が無いので、紐付いた Issue を **1 件ずつ** `gh issue view <number> --json state --jq .state` で確かめる（別のリポジトリの Issue は `-R <owner>/<repo>` を付ける）。`OPEN` のものが 1 件でもあれば、マージせず、その番号を報告して止める（このスキルは Issue を close しない。マージは `merge-closeout` で `--close` を決めて行う）。状態が読めない Issue があるときも、マージしない（`判断待ち`。読めなかった番号と理由を報告）。すべて `CLOSED` なら、この条件は満たす
+
+#### CI の完了を待つ（直しの push をしておらず、上のほかの条件を満たし、CI の未了だけが理由で止まるときだけ）
+
+`--head` の SHA について、CI の全ジョブが終わるまで**最大 30 分**待つ。1 回のコマンドは `sleep 30` を挟んで 5 分以内に収め、終わっていなければもう一度実行する。見るもの・「通った」の基準は手順 3 の 5 と同じ（CI の再実行はしない）。
+
+```bash
+gh api "repos/<owner>/<repo>/commits/<--head の SHA>/check-runs?per_page=100" --jq '[.check_runs[]|{name,status,conclusion}]'
+gh api "repos/<owner>/<repo>/commits/<--head の SHA>/status" --jq '{state,total_count}'
+```
+
+- 待ちの途中でチェックが 1 件でも失敗したら、待たずに止める（マージしない）
+- 30 分たっても終わらないときは、マージしない。`判断待ち`、理由は「CI が 30 分待っても終わらない」
+- 終わったら、手順 1 の `gh pr view` をもう一度行い、**待つ前と同じ条件を全部確かめ直す**：`state` が `OPEN`・ドラフトでない・`headRefOid` が `--head` と一致・コンフリクト（`mergeable` が `CONFLICTING`）が無い・CI の全チェックが成功。1 つでも違えばマージしない。待ってもマージ条件はゆるめない（最後は `merge-pr.sh` が同じ条件をもう一度確かめる）
 
 ```bash
 scripts/merge-pr.sh <PR> <--head の SHA>
-# 0: MERGED: PR #<n> merge=<マージコミット> parents=<親 1>,<親 2>
-# 10: STOP: <理由>（マージしていない）  11: STOP: <理由>（マージを試みたが済まなかった）
 ```
+
+終了コードと出力は次のとおり。`merge-pr.sh --check <PR> <SHA>` は、マージせず条件だけ確かめる（**40 桁の head SHA が無いと使えない**。SHA が無いと終了コード 2 で、条件の確認もできない）。
+
+| 終了コード | 出力 | マージ | 扱い |
+|------|------|------|------|
+| 0 | `MERGED: PR #<n> merge=<マージコミット> parents=<親 1>,<親 2>`（読めないときは `merge=unknown parents=unknown`） | した | マージ SHA と親を最終報告に書く |
+| 10 | `STOP: <理由>` | していない（条件を満たさない） | 理由を最終報告に書く。`判断待ち` |
+| 11 | `STOP: <理由>` | していない（`gh pr merge` が失敗した、またはマージ後も OPEN のまま。読み直して確かめた） | 理由を最終報告に書く。`判断待ち` |
+| 12 | `STOP: マージされたか確認できない（…）` | **不明** | 「マージしていない」とは書かず、「マージされたか確認できない」と書く。`判断待ち`（下の読み直しも参照） |
+| 1 | （標準エラーのみ） | していない（マージの前に `gh pr view` が読めなかった） | 標準エラーの理由を最終報告に書く。`判断待ち` |
+| 2 | （標準エラーのみ） | していない（引数が不正：PR 番号が数字でない、SHA が 40 桁の小文字の 16 進でない、など） | 標準エラーの理由を最終報告に書く。`判断待ち`（`--head` は手順 0 で 40 桁と確かめているので、起きるのはこのスキルの呼び方の誤り） |
+
+**マージ操作のあとに状態が読めなかったとき**（終了コード 12、または終了コードが上の表に無い・スクリプトが途中で終わったとき）は、「マージしていない」と決めつけない。`gh pr view <PR> --json state,mergeCommit` で `state` と `mergeCommit` を読み直す（数回、`sleep` を挟む）。
+
+- `MERGED` → マージした。`mergeCommit` の SHA を控える（親は `gh api repos/<owner>/<repo>/commits/<sha> --jq '[.parents[].sha]|join(",")'`）。読めなければ SHA は「不明」と書く
+- `OPEN`・`CLOSED` → マージしていない
+- それでも読めない → `判断待ち`。「マージされたか確認できない」と報告する（`マージしていない` とは書かない）。次の一手に、人が `gh pr view <PR> --json state,mergeCommit` で確かめることを書く
 
 `STOP` の理由は最終報告にそのまま書く。マージしても、このスキルは Issue の close・base の CI の見届け・リリースをしない（PR 本文の `Closes #N` などの紐付き Issue が、マージで GitHub に自動で閉じられるときは、その番号を最終報告に書く。必要なら `merge-closeout`）。
 
@@ -233,7 +262,7 @@ Nefos Base は最終報告の `## 要点` を読む。最初の欄を状態に�
 投稿した（<コメントの URL>）／ しなかった（`--post-comments` なし、または条件の行が禁じた）
 
 ## マージ
-マージした（マージ SHA <…>、親 <…>,<…>、渡された head と一致）／ しなかった（理由: `--merge` なし／head SHA が渡されていない／head が一致しない／レビューが指摘あり／CI／コンフリクト／push で head が変わった、など）
+マージした（マージ SHA <…>、親 <…>,<…>、渡された head と一致）／ しなかった（理由: `--merge` なし／head SHA が渡されていない／head が一致しない／レビューが指摘あり／CI（未了のまま 30 分待ち切れなかった、を含む）／コンフリクト／push で head が変わった／自動で閉じられる OPEN の Issue がある、など）／ マージされたか確認できない（マージ操作のあとに state が読めなかった。「しなかった」とは書かない）
 
 ## 指示から外れた点・未確認の点
 <旗と条件の行の食い違い、条件の行にあった対象 PR の違い、安全側に倒した操作／ローカルで再現できず確かめていないところ。無ければ「なし」>
@@ -244,7 +273,7 @@ Nefos Base は最終報告の `## 要点` を読む。最初の欄を状態に�
 | 状態 | とき |
 |------|------|
 | `完了` | 渡された旗の範囲の作業が終わった（レビューを出した。`--fix` なら直して push し、push 後の CI が全部通った。`--merge` なら、マージした）。`--merge` が無くてマージの手前で止まったこと、判定が「指摘あり」でコメントだけで終えたことは、完了 |
-| `判断待ち` | `--merge` が渡されたのにマージしていない（head SHA が無い・一致しない・指摘あり・CI・コンフリクト・条件の行が禁じた、など）／`--fix` で直し切れなかった／push 後の CI が赤のまま／テストを消すしか無い／利用者の操作が要る。理由と選べる案を「聞きたいこと」に書く |
+| `判断待ち` | `--merge` が渡されたのにマージしていない（head SHA が無い・一致しない・指摘あり・CI・コンフリクト・条件の行が禁じた、など）／マージされたか確認できない／`--fix` で直し切れなかった／push 後の CI が赤のまま／テストを消すしか無い／利用者の操作が要る。理由と選べる案を「聞きたいこと」に書く |
 | `失敗` | 引数が読めない、PR が開いていない・読めない、条件の行の対象 PR が違う、`gh` が使えない、など作業そのものができなかった |
 
 ## 関連

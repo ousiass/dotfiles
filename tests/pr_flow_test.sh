@@ -115,6 +115,15 @@ printf '%s\n' "$*" >>"$GH_LOG"
 case "$1 $2" in
 "pr view")
     if [[ -f "$GH_MERGED_MARK" ]]; then
+        # マージ操作のあとの読み取りを、最初の $GH_AFTER_FAILS 回だけ失敗させる（読めない状況の再現）
+        if [[ -n "${GH_AFTER_FAILS:-}" ]]; then
+            n="$(cat "$GH_AFTER_COUNT" 2>/dev/null || echo 0)"
+            if ((n < GH_AFTER_FAILS)); then
+                echo $((n + 1)) >"$GH_AFTER_COUNT"
+                echo "gh: network error" >&2
+                exit 1
+            fi
+        fi
         cat "$GH_VIEW_AFTER"
     elif [[ -n "${GH_VIEW_FIRST:-}" && ! -f "$GH_FIRST_MARK" ]]; then
         : >"$GH_FIRST_MARK"
@@ -124,7 +133,10 @@ case "$1 $2" in
     fi
     ;;
 "pr merge")
-    : >"$GH_MERGED_MARK"
+    # 失敗したマージは、既定ではサーバー側に反映されない。GH_MERGE_APPLIED=1 は「応答だけ失敗してマージは済んだ」
+    if [[ "${GH_MERGE_RC:-0}" -eq 0 || -n "${GH_MERGE_APPLIED:-}" ]]; then
+        : >"$GH_MERGED_MARK"
+    fi
     exit "${GH_MERGE_RC:-0}"
     ;;
 "api "*)
@@ -156,8 +168,8 @@ run_merge() {
     local fixture="$1"
     shift
     : >"$tmp/gh.log"
-    rm -f "$tmp/merged.mark" "$tmp/first.mark"
-    out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_VIEW="$fixture" GH_VIEW_AFTER="${GH_VIEW_AFTER_OVERRIDE:-$tmp/after.json}" GH_MERGED_MARK="$tmp/merged.mark" \
+    rm -f "$tmp/merged.mark" "$tmp/first.mark" "$tmp/after.count"
+    out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_AFTER_COUNT="$tmp/after.count" GH_VIEW="$fixture" GH_VIEW_AFTER="${GH_VIEW_AFTER_OVERRIDE:-$tmp/after.json}" GH_MERGED_MARK="$tmp/merged.mark" \
         GH_VIEW_FIRST="${GH_VIEW_FIRST_OVERRIDE:-}" GH_FIRST_MARK="$tmp/first.mark" PR_FLOW_RETRY_SLEEP=0 \
         GH_PARENTS="p1,p2" "$MERGE" "$@" 2>/dev/null)" && rc=0 || rc=$?
     log="$(cat "$tmp/gh.log")"
@@ -245,6 +257,24 @@ echo '{"state":"OPEN","mergeCommit":null}' >"$tmp/after-open.json"
 GH_VIEW_AFTER_OVERRIDE="$tmp/after-open.json" run_merge "$tmp/ok.json" 12 "$sha"
 check "gh pr merge のあとも OPEN なら exit 11 で STOP" "11 STOP: マージ後の state が MERGED でない（OPEN）" "$rc $out"
 
+# マージ操作のあとの読み取りに失敗しても、「マージしていない」と誤って報告しない（マージは済んでいるかもしれない）
+GH_AFTER_FAILS=1 run_merge "$tmp/ok.json" 12 "$sha"
+check "マージ後の最初の読み取りが 1 回失敗しても、読み直してマージ SHA と親を出す" "0 MERGED: PR #12 merge=$merge_commit parents=p1,p2" "$rc $out"
+GH_AFTER_FAILS=99 run_merge "$tmp/ok.json" 12 "$sha"
+check "マージ後の読み取りが読み直しても失敗するなら exit 12（マージされたか確認できない）" "12" "$rc"
+if [[ "$out" == "STOP: マージされたか確認できない"* && "$out" != *"マージしていない"* ]]; then ok "exit 12 は「マージされたか確認できない」と書き、「マージしていない」とは書かない"; else ng "exit 12 の文面: $out"; fi
+check "マージ後の読み取りを 3 回まで読み直す" '3' "$(grep -c '^pr view' <<<"$log" | awk '{print $1 - 1}')"
+check "exit 12 でも gh pr merge は 1 回だけ（再マージしない）" '1' "$(grep -c '^pr merge' <<<"$log")"
+echo 'not json{' >"$tmp/after-garbage.json"
+GH_VIEW_AFTER_OVERRIDE="$tmp/after-garbage.json" run_merge "$tmp/ok.json" 12 "$sha"
+check "マージ後の出力が JSON として読めなくても exit 12" "12" "$rc"
+GH_MERGE_RC=1 GH_MERGE_APPLIED=1 GH_AFTER_FAILS=99 run_merge "$tmp/ok.json" 12 "$sha"
+check "gh pr merge も失敗し、読み直しも失敗したら exit 12（マージしていないとは言えない）" "12" "$rc"
+GH_MERGE_RC=1 GH_MERGE_APPLIED=1 run_merge "$tmp/ok.json" 12 "$sha"
+check "gh pr merge は失敗でも、読み直して MERGED ならマージしたと報告する" "0 MERGED: PR #12 merge=$merge_commit parents=p1,p2" "$rc $out"
+GH_MERGE_RC=1 run_merge "$tmp/ok.json" 12 "$sha"
+check "gh pr merge が失敗し、読み直して OPEN なら exit 11（マージしていないと確かめた）" "11 STOP: gh pr merge が失敗した" "$rc $out"
+
 # マージを試みて失敗したときは exit 11（成功と見せない）
 : >"$tmp/gh.log"
 rm -f "$tmp/merged.mark"
@@ -298,9 +328,28 @@ for v in .claude/skills .codex/skills omp/skills; do
         'マージで GitHub に自動で閉じられる Issue が無い' \
         'PR にコメントを **1 件だけ**投稿する' \
         'git push origin HEAD:refs/heads/<headRefName>' \
-        '- 状態: 完了 | 判断待ち | 失敗'; do
+        '- 状態: 完了 | 判断待ち | 失敗' \
+        '`closingIssuesReferences` には状態が無いので、紐付いた Issue を **1 件ずつ** `gh issue view <number> --json state --jq .state` で確かめる' \
+        '状態が読めない Issue があるときも、マージしない' \
+        '「マージしていない」と決めつけない' \
+        '`gh pr view <PR> --json state,mergeCommit` で `state` と `mergeCommit` を読み直す' \
+        '「マージされたか確認できない」と報告する（`マージしていない` とは書かない）' \
+        '#### CI の完了を待つ' \
+        '**最大 30 分**待つ' \
+        'CI が 30 分待っても終わらない' \
+        '**待つ前と同じ条件を全部確かめ直す**' \
+        '待ってもマージ条件はゆるめない' \
+        '| 12 | `STOP: マージされたか確認できない（…）` |' \
+        '| 1 | （標準エラーのみ） | していない（マージの前に `gh pr view` が読めなかった） |' \
+        '| 2 | （標準エラーのみ） | していない（引数が不正' \
+        '**40 桁の head SHA が無いと使えない**' \
+        '"+refs/heads/<baseRefName>:refs/remotes/origin/<baseRefName>"' \
+        '"+refs/pull/<PR>/head:refs/remotes/origin/pull/<PR>/head"' \
+        '"+refs/heads/<headRefName>:refs/remotes/origin/<headRefName>"'; do
         if grep -qF -- "$phrase" "$f"; then ok "SKILL.md に文面がある: $v: ${phrase:0:36}…"; else ng "SKILL.md に文面が無い: $v: $phrase"; fi
     done
+    # fetch は既定の refspec に頼らず、明示する（`git fetch origin "<base>"` の形を残さない）
+    if grep -nE 'git fetch origin "[^+"]' "$f" >/dev/null; then ng "fetch の refspec が明示されていない: $v"; else ok "git fetch は明示した refspec だけ: $v"; fi
     # 禁止の操作を「する」と読める形で書いていない（--squash などは「使わない」文脈でだけ出る）
     if grep -nE 'gh pr merge[^`]*--(squash|rebase|auto|admin)|git (rebase|reset --hard)|push (-f|--force)' "$f" >/dev/null; then
         ng "禁止の操作を実行する形で書いている: $v"
