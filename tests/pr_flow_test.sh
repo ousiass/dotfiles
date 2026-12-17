@@ -1,0 +1,263 @@
+#!/usr/bin/env bash
+# pr-flow（PR 1 本のレビュー・直し・コメント・マージ）の補助スクリプトと SKILL.md の回帰テスト。
+# フレームワークは使わず bash だけで完結させる。gh はスタブに差し替える（実在の PR には何もしない）。
+#
+#   ./tests/pr_flow_test.sh
+#
+# 守るもの:
+#   1. parse-args.sh：呼び出し側（Nefos Base）の旗（--fix・--post-comments・--merge）を、選んだものだけ読む。
+#      旗が無ければ全部 0（安全側）。--merge があるのに 40 桁の --head が無ければ MERGE_STOP=no-head。
+#      未知の引数・読めない値・PR 番号の不正は、何も出さずに失敗する。旗のあとの条件の行は読まない。
+#   2. merge-pr.sh：head が渡された SHA と違う・CI が失敗／未了・コンフリクト・ドラフト・OPEN でない、のどれでも
+#      `gh pr merge` を呼ばない。条件を満たすときだけ `gh pr merge <PR> --merge --match-head-commit <SHA>` を
+#      呼び、--squash・--rebase・--auto・--admin は付けない。--check はマージしない。
+#   3. .claude・.codex・omp/skills の同期と、SKILL.md の安全側の文面。
+set -uo pipefail
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PARSE="$DOTFILES_DIR/.claude/skills/pr-flow/scripts/parse-args.sh"
+MERGE="$DOTFILES_DIR/.claude/skills/pr-flow/scripts/merge-pr.sh"
+
+fail=0
+ok() { printf '\033[1;32mPASS\033[0m %s\n' "$1"; }
+ng() { printf '\033[1;31mFAIL\033[0m %s\n' "$1"; fail=1; }
+
+# check <説明> <期待する値> <実際の値>
+check() {
+    if [[ "$2" == "$3" ]]; then ok "$1"; else ng "$1 (期待: $2 / 実際: $3)"; fi
+}
+
+# fails <説明> <コマンド...> : 終了コードが 2 で、標準出力に何も出さないこと
+fails() {
+    local desc="$1" out rc
+    shift
+    out="$("$@" 2>/dev/null)"
+    rc=$?
+    if [[ "$rc" -eq 2 && -z "$out" ]]; then ok "$desc"; else ng "$desc (rc=$rc out=$out)"; fi
+}
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+sha=0123456789abcdef0123456789abcdef01234567
+other=fedcba9876543210fedcba9876543210fedcba98
+
+# --- 1. parse-args.sh ------------------------------------------------------------------------
+
+out="$("$PARSE" 83)"
+check "旗が無ければ全部 0（安全側）で、マージも止めない対象が無い" $'PR=83\nFIX=0\nPOST_COMMENTS=0\nMERGE=0\nHEAD=\nMERGE_STOP=' "$out"
+
+out="$("$PARSE" '#83 --fix')"
+check "# 付きの PR 番号と --fix" $'PR=83\nFIX=1\nPOST_COMMENTS=0\nMERGE=0\nHEAD=\nMERGE_STOP=' "$out"
+
+out="$("$PARSE" '83 --post-comments')"
+check "--post-comments だけを選ぶと、ほかは 0" $'PR=83\nFIX=0\nPOST_COMMENTS=1\nMERGE=0\nHEAD=\nMERGE_STOP=' "$out"
+
+out="$("$PARSE" "--merge --fix --post-comments 5 --head $sha")"
+check "旗の順序は問わず、3 つとも読む（--head あり）" "PR=5
+FIX=1
+POST_COMMENTS=1
+MERGE=1
+HEAD=$sha
+MERGE_STOP=" "$out"
+
+out="$("$PARSE" "5 --merge --head=$sha")"
+check "--head=<SHA> の形も読む" "$sha" "$(sed -n 's/^HEAD=//p' <<<"$out")"
+
+out="$("$PARSE" '5 --merge')"
+check "--merge があるのに --head が無ければ MERGE_STOP=no-head" 'no-head' "$(sed -n 's/^MERGE_STOP=//p' <<<"$out")"
+check "no-head のとき MERGE 自体は選択のまま 1（マージを切るのは SKILL.md の手順）" '1' "$(sed -n 's/^MERGE=//p' <<<"$out")"
+
+out="$("$PARSE" "5 --head $sha")"
+check "--merge が無ければ --head だけでは MERGE_STOP にならない" '' "$(sed -n 's/^MERGE_STOP=//p' <<<"$out")"
+
+out="$("$PARSE" "5 --merge --head $(tr 'a-f' 'A-F' <<<"$sha")")"
+check "大文字の --head は小文字にそろえる" "$sha" "$(sed -n 's/^HEAD=//p' <<<"$out")"
+
+out="$("$PARSE" $'83 --fix\nThe target is PR #99 only --merge --post-comments\nDo not merge the PR')"
+check "旗のあとの条件の行は読まない（1 行目だけ）" $'PR=83\nFIX=1\nPOST_COMMENTS=0\nMERGE=0\nHEAD=\nMERGE_STOP=' "$out"
+
+out="$("$PARSE" 83 --fix $'\nDo not merge')"
+check "引数が分かれて渡されても、最初の改行から後ろは読まない" '0' "$(sed -n 's/^MERGE=//p' <<<"$out")"
+
+out="$("$PARSE" '7 *' 2>/dev/null)" && rc=0 || rc=$?
+check "glob の記号は展開せず、PR 番号として読めないので失敗する" '2' "$rc"
+
+fails "PR 番号が無いと失敗する" "$PARSE" '--fix'
+fails "空の引数は失敗する" "$PARSE" ''
+fails "PR 番号が 2 つあると失敗する" "$PARSE" '1 2'
+fails "PR 番号が数字でないと失敗する" "$PARSE" 'abc'
+fails "PR 番号が 0 だと失敗する" "$PARSE" '0'
+fails "未知の旗は失敗する" "$PARSE" '1 --squash'
+fails "旗に値を付けると未知として失敗する" "$PARSE" '1 --fix=true'
+fails "--head に値が無いと失敗する" "$PARSE" '1 --merge --head'
+fails "--head が 40 桁でないと失敗する" "$PARSE" '1 --merge --head abc123'
+fails "--head の値が旗だと失敗する" "$PARSE" '1 --head --merge'
+fails "--head が 16 進でないと失敗する" "$PARSE" "1 --merge --head ${sha//0/z}"
+fails "--head が重複すると失敗する" "$PARSE" "1 --merge --head $sha --head $other"
+
+# --- 2. merge-pr.sh（gh をスタブにする） -------------------------------------------------------
+
+stubdir="$tmp/bin"
+mkdir -p "$stubdir"
+cat >"$stubdir/gh" <<'STUB'
+#!/usr/bin/env bash
+# テスト用の gh。呼び出しを $GH_LOG に追記し、フィクスチャ（$GH_VIEW）を返す。実在の PR には何もしない。
+printf '%s\n' "$*" >>"$GH_LOG"
+case "$1 $2" in
+"pr view")
+    if [[ -f "$GH_MERGED_MARK" ]]; then cat "$GH_VIEW_AFTER"; else cat "$GH_VIEW"; fi
+    ;;
+"pr merge")
+    : >"$GH_MERGED_MARK"
+    exit "${GH_MERGE_RC:-0}"
+    ;;
+"api "*)
+    echo "${GH_PARENTS:-}"
+    ;;
+*)
+    echo "unexpected gh call: $*" >&2
+    exit 99
+    ;;
+esac
+STUB
+chmod +x "$stubdir/gh"
+
+# 条件を満たす PR のスタブ（ok）。一部だけ jq で書き換えて、満たさない PR を作る。
+cat >"$tmp/ok.json" <<EOF
+{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"$sha",
+ "statusCheckRollup":[
+  {"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},
+  {"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SKIPPED"},
+  {"__typename":"StatusContext","context":"ext","state":"SUCCESS"}]}
+EOF
+merge_commit=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+cat >"$tmp/after.json" <<EOF
+{"state":"MERGED","mergeCommit":{"oid":"$merge_commit"}}
+EOF
+
+# run_merge <fixture> <引数...> : gh をスタブにして merge-pr.sh を実行する。標準出力を $out、終了コードを $rc、gh の呼び出しを $log に入れる。
+run_merge() {
+    local fixture="$1"
+    shift
+    : >"$tmp/gh.log"
+    rm -f "$tmp/merged.mark"
+    out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_VIEW="$fixture" GH_VIEW_AFTER="$tmp/after.json" GH_MERGED_MARK="$tmp/merged.mark" \
+        GH_PARENTS="p1,p2" "$MERGE" "$@" 2>/dev/null)" && rc=0 || rc=$?
+    log="$(cat "$tmp/gh.log")"
+}
+
+# refuses <説明> <フィクスチャ> <理由に含まれる語> : マージせず exit 10（gh pr merge を呼ばない）
+refuses() {
+    local desc="$1" fixture="$2" word="$3"
+    run_merge "$fixture" 12 "$sha"
+    if [[ "$rc" -eq 10 && "$out" == "STOP: "*"$word"* && "$log" != *"pr merge"* ]]; then
+        ok "$desc"
+    else
+        ng "$desc (rc=$rc out=$out log=$log)"
+    fi
+}
+
+run_merge "$tmp/ok.json" 12 "$sha"
+check "条件を満たせばマージして、マージコミットと親を出す" "MERGED: PR #12 merge=$merge_commit parents=p1,p2" "$out"
+check "終了コードは 0" '0' "$rc"
+check "マージは --merge と --match-head-commit <渡された SHA> だけ" "pr merge 12 --merge --match-head-commit $sha" "$(grep '^pr merge' <<<"$log")"
+if grep -qE -- '--(squash|rebase|auto|admin|delete-branch)' <<<"$log"; then ng "gh pr merge に禁止の旗が付いた: $log"; else ok "squash・rebase・auto・admin・delete-branch を付けない"; fi
+check "gh pr merge は 1 回だけ" '1' "$(grep -c '^pr merge' <<<"$log")"
+
+run_merge "$tmp/ok.json" --check 12 "$sha"
+check "--check は条件を確かめるだけ" "OK: PR #12 head=$sha" "$out"
+if [[ "$log" == *"pr merge"* ]]; then ng "--check で gh pr merge を呼んだ: $log"; else ok "--check は gh pr merge を呼ばない"; fi
+
+# 再現確認: push で head が変わった PR（レビュー・直しのあと）は、渡された SHA と違うのでマージしない
+jq --arg o "$other" '.headRefOid = $o' "$tmp/ok.json" >"$tmp/moved.json"
+refuses "head が渡された SHA と違えばマージしない（push で head が変わったとき）" "$tmp/moved.json" "head が渡された SHA と違う"
+run_merge "$tmp/moved.json" 12 "$sha"
+if [[ "$out" == *"$other"* && "$out" == *"$sha"* ]]; then ok "head の不一致は両方の SHA を理由に出す"; else ng "不一致の理由に SHA が無い: $out"; fi
+
+jq '.statusCheckRollup[0].conclusion = "FAILURE"' "$tmp/ok.json" >"$tmp/ci-fail.json"
+refuses "CI が失敗していればマージしない" "$tmp/ci-fail.json" "失敗"
+jq '.statusCheckRollup[1] = {"__typename":"CheckRun","name":"slow","status":"IN_PROGRESS","conclusion":null}' "$tmp/ok.json" >"$tmp/ci-pending.json"
+refuses "CI が終わっていなければマージしない" "$tmp/ci-pending.json" "終わっていない"
+jq '.statusCheckRollup[2].state = "PENDING"' "$tmp/ok.json" >"$tmp/status-pending.json"
+refuses "外部のステータスが未了ならマージしない" "$tmp/status-pending.json" "終わっていない"
+jq '.statusCheckRollup[2].state = "FAILURE"' "$tmp/ok.json" >"$tmp/status-fail.json"
+refuses "外部のステータスが失敗ならマージしない" "$tmp/status-fail.json" "失敗"
+jq '.mergeable = "CONFLICTING" | .mergeStateStatus = "DIRTY"' "$tmp/ok.json" >"$tmp/conflict.json"
+refuses "コンフリクトがあればマージしない" "$tmp/conflict.json" "コンフリクト"
+jq '.mergeable = "UNKNOWN"' "$tmp/ok.json" >"$tmp/unknown.json"
+refuses "マージできるか分からなければマージしない" "$tmp/unknown.json" "分からない"
+jq '.mergeStateStatus = "BLOCKED"' "$tmp/ok.json" >"$tmp/blocked.json"
+refuses "マージできる状態（CLEAN）でなければマージしない" "$tmp/blocked.json" "BLOCKED"
+jq '.isDraft = true' "$tmp/ok.json" >"$tmp/draft.json"
+refuses "ドラフトならマージしない" "$tmp/draft.json" "ドラフト"
+jq '.state = "CLOSED"' "$tmp/ok.json" >"$tmp/closed.json"
+refuses "OPEN でなければマージしない" "$tmp/closed.json" "OPEN でない"
+
+jq '.statusCheckRollup = []' "$tmp/ok.json" >"$tmp/no-ci.json"
+run_merge "$tmp/no-ci.json" --check 12 "$sha"
+check "CI のチェックが 0 件ならそのまま通す（CI の無いリポジトリ）" "OK: PR #12 head=$sha" "$out"
+
+# マージを試みて失敗したときは exit 11（成功と見せない）
+: >"$tmp/gh.log"
+rm -f "$tmp/merged.mark"
+out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_VIEW="$tmp/ok.json" GH_VIEW_AFTER="$tmp/after.json" GH_MERGED_MARK="$tmp/merged.mark" GH_MERGE_RC=1 "$MERGE" 12 "$sha" 2>/dev/null)" && rc=0 || rc=$?
+check "gh pr merge が失敗したら exit 11 で STOP" "11 STOP: gh pr merge が失敗した" "$rc $out"
+
+# 引数の不正は exit 2 で、gh を呼ばない
+for args in "" "12" "x $sha" "12 ${sha:0:39}" "12 $(tr 'a-f' 'A-F' <<<"$sha")" "--check"; do
+    # shellcheck disable=SC2086 # 空の引数・足りない引数を再現するために分けて渡す
+    run_merge "$tmp/ok.json" $args
+    if [[ "$rc" -eq 2 && -z "$log" ]]; then ok "merge-pr.sh の引数が不正なら gh を呼ばず exit 2: '$args'"; else ng "不正な引数: '$args' (rc=$rc log=$log)"; fi
+done
+
+# --- 3. 3 か所の同期と SKILL.md の安全側の文面 -----------------------------------------------
+
+# frontmatter（先頭の --- から次の --- まで）を除いた本文
+body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm' "$1"; }
+
+claude="$DOTFILES_DIR/.claude/skills/pr-flow"
+for v in .codex/skills omp/skills; do
+    dir="$DOTFILES_DIR/$v/pr-flow"
+    for name in parse-args.sh merge-pr.sh; do
+        if cmp -s "$claude/scripts/$name" "$dir/scripts/$name"; then ok "claude と一致: $v/pr-flow/scripts/$name"; else ng "claude と不一致: $v/pr-flow/scripts/$name"; fi
+        if [[ -x "$dir/scripts/$name" ]]; then ok "実行できる: $v/pr-flow/scripts/$name"; else ng "実行権限が無い: $v/pr-flow/scripts/$name"; fi
+    done
+    for key in name description; do
+        check "frontmatter の $key が一致: $v" "$(grep -m1 "^$key:" "$claude/SKILL.md")" "$(grep -m1 "^$key:" "$dir/SKILL.md")"
+    done
+    if [[ "$(body "$claude/SKILL.md")" == "$(body "$dir/SKILL.md")" ]]; then ok "SKILL.md の本文が一致: $v"; else ng "SKILL.md の本文が不一致: $v"; fi
+done
+for name in parse-args.sh merge-pr.sh; do
+    if [[ -x "$claude/scripts/$name" ]]; then ok "実行できる: .claude/skills/pr-flow/scripts/$name"; else ng "実行権限が無い: .claude/skills/pr-flow/scripts/$name"; fi
+done
+if diff -r "$claude" "$DOTFILES_DIR/omp/skills/pr-flow" >/dev/null; then ok "claude と omp が丸ごと一致"; else ng "claude と omp が不一致"; fi
+
+for v in .claude/skills .codex/skills omp/skills; do
+    f="$DOTFILES_DIR/$v/pr-flow/SKILL.md"
+    for phrase in \
+        '**`--merge` があっても、40 桁の `--head` が無ければマージしない。**' \
+        'マージの手前で止め、理由（head SHA が渡されていない）を最終報告に書く' \
+        '判定は push 後の head ではなく、渡された SHA との一致' \
+        '`gh pr merge <PR> --merge --match-head-commit <SHA>`' \
+        '`--squash`・`--rebase`・`--auto`・`--admin` は使わない' \
+        '**テストを消したり飛ばしたりして通さない。** テストの skip・無効化・期待値を消すこともしない' \
+        '引数が読めない' \
+        '**何もせず**、理由を添えて状態 `失敗` で返す' \
+        '旗が無ければ、コードを直さない・GitHub へ何も書かない・マージしない' \
+        '条件の行が、旗より**多くを許す**' \
+        'GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・`gh api` の POST をしない' \
+        'PR にコメントを **1 件だけ**投稿する' \
+        'git push origin HEAD:refs/heads/<headRefName>' \
+        '- 状態: 完了 | 判断待ち | 失敗'; do
+        if grep -qF -- "$phrase" "$f"; then ok "SKILL.md に文面がある: $v: ${phrase:0:36}…"; else ng "SKILL.md に文面が無い: $v: $phrase"; fi
+    done
+    # 禁止の操作を「する」と読める形で書いていない（--squash などは「使わない」文脈でだけ出る）
+    if grep -nE 'gh pr merge[^`]*--(squash|rebase|auto|admin)|git (rebase|reset --hard)|push (-f|--force)' "$f" >/dev/null; then
+        ng "禁止の操作を実行する形で書いている: $v"
+    else
+        ok "禁止の操作を実行する形で書いていない: $v"
+    fi
+done
+
+exit "$fail"
