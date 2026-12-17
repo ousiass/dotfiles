@@ -2,6 +2,9 @@
 # pr-flow の引数を読み、選択を KEY=VALUE の行で標準出力に出す（何も実行しない）。
 #
 #   parse-args.sh "<PR> [--fix] [--post-comments] [--merge] [--head <SHA>]"
+#   parse-args.sh <<'ARGS'          # 引数を標準入力で渡してもよい（シェルに展開されない。SKILL.md はこちらを使う）
+#   <PR> [--fix] ...
+#   ARGS
 #
 # 呼び出し側（Nefos Base）の契約: 旗は選んだものだけ付く（安全側の選択は旗を付けない）。
 # 旗のあとに条件の行が続くことがあるので、最初の 1 行だけを読む。
@@ -19,8 +22,13 @@ die() {
     exit 2
 }
 
-input="$*"
+if [[ $# -eq 0 && ! -t 0 ]]; then
+    input="$(cat)"
+else
+    input="$*"
+fi
 line="${input%%$'\n'*}"
+line="${line%$'\r'}"
 
 pr="" fix=0 post=0 merge=0 head="" head_seen=0
 

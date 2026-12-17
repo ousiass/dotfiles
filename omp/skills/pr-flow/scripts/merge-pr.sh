@@ -13,9 +13,11 @@
 # 出力と終了コード:
 #   0   --check で条件を満たした: `OK: PR #<n> head=<sha>`
 #   0   マージした: `MERGED: PR #<n> merge=<マージコミット> parents=<親 1>,<親 2>`
+#       （マージ直後にマージコミットを読めなかったときは `merge=unknown parents=unknown`。マージはされている）
 #   10  マージしない（条件を満たさない）: `STOP: <理由>`
 #   11  マージを試みたが済まなかった: `STOP: <理由>`
 #   2   引数が不正（標準エラーに理由）
+#   1   マージの前に gh pr view が読めなかった（STOP の行は出ない。マージはしていない）
 set -euo pipefail
 
 usage() {
@@ -42,7 +44,13 @@ stop() {
     exit "${2:-10}"
 }
 
-view="$(gh pr view "$pr" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup)"
+# GitHub は mergeable を遅れて計算する（UNKNOWN）。短く待って 3 回まで読み直す
+view=""
+for attempt in 1 2 3; do
+    view="$(gh pr view "$pr" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup)"
+    [[ "$(jq -r '.mergeable' <<<"$view")" == "UNKNOWN" && "$attempt" -lt 3 ]] || break
+    sleep "${PR_FLOW_RETRY_SLEEP:-5}"
+done
 field() { jq -r "$1" <<<"$view"; }
 
 [[ "$(field .state)" == "OPEN" ]] || stop "PR #$pr は OPEN でない（$(field .state)）"
@@ -76,9 +84,19 @@ fi
 
 gh pr merge "$pr" --merge --match-head-commit "$sha" >&2 || stop "gh pr merge が失敗した" 11
 
-merged="$(gh pr view "$pr" --json state,mergeCommit)"
-[[ "$(jq -r .state <<<"$merged")" == "MERGED" ]] || stop "マージ後の state が MERGED でない（$(jq -r .state <<<"$merged")）" 11
-merge_sha="$(jq -r '.mergeCommit.oid // empty' <<<"$merged")"
-[[ -n "$merge_sha" ]] || stop "マージコミットの SHA を読めない" 11
-parents="$(gh api "repos/{owner}/{repo}/commits/$merge_sha" --jq '[.parents[].sha] | join(",")')"
+# マージ直後は mergeCommit が遅れて付くことがある。3 回まで読み直す
+merge_sha=""
+for attempt in 1 2 3; do
+    merged="$(gh pr view "$pr" --json state,mergeCommit || true)"
+    [[ "$(jq -r .state <<<"$merged")" == "MERGED" ]] || stop "マージ後の state が MERGED でない（$(jq -r .state <<<"$merged")）" 11
+    merge_sha="$(jq -r '.mergeCommit.oid // empty' <<<"$merged")"
+    [[ -z "$merge_sha" && "$attempt" -lt 3 ]] || break
+    sleep "${PR_FLOW_RETRY_SLEEP:-5}"
+done
+# マージ済みなのに SHA だけ読めないときは、マージしたことを隠さない（STOP にしない）
+[[ -n "$merge_sha" ]] || {
+    echo "MERGED: PR #$pr merge=unknown parents=unknown"
+    exit 0
+}
+parents="$(gh api "repos/{owner}/{repo}/commits/$merge_sha" --jq '[.parents[].sha] | join(",")' || echo unknown)"
 echo "MERGED: PR #$pr merge=$merge_sha parents=$parents"

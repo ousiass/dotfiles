@@ -82,7 +82,9 @@ PR **1 本**を、**状態の確認 → レビュー → 直し → 結果を書
 このスキルのフォルダの `scripts/` を使う。
 
 ```bash
-scripts/parse-args.sh "<引数の 1 行目>"
+scripts/parse-args.sh <<'ARGS'
+<引数の 1 行目>
+ARGS
 # PR=83 / FIX=1 / POST_COMMENTS=0 / MERGE=1 / HEAD=<40 桁か空> / MERGE_STOP=no-head か空
 ```
 
@@ -106,7 +108,8 @@ gh pr checks <PR>
 
 ```bash
 main_repo="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-git fetch origin "refs/pull/<PR>/head"
+git fetch origin "<baseRefName>" "refs/pull/<PR>/head"
+git cat-file -e "<レビュー対象の head>^{commit}"   # 無ければ、同じリポジトリの PR は `git fetch origin "<headRefName>"` も実行し、もう一度確かめる。それでも無ければ状態 `失敗`
 wt="${main_repo}-pr-flow-<PR>-$(date -u +%Y%m%d-%H%M%S)"
 # fix のとき: ローカルのブランチを作る（PR のブランチそのものは触らない）
 git worktree add -b "pr-flow/<PR>-$(date -u +%Y%m%d-%H%M%S)" "$wt" <レビュー対象の head>
@@ -158,7 +161,7 @@ gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> -f query='query($owner
    gh api "repos/<owner>/<repo>/commits/<sha>/status" --jq '{state,total_count}'
    ```
 
-   全部 `completed` で `success`・`neutral`・`skipped`（外部のステータスがあれば `success`）なら通った。落ちたら、失敗のログ（`gh run list --commit <sha> --json databaseId,name,conclusion` → `gh run view <id> --log-failed`）を読み、直して、同じ確認を通してから通常の push をする。直しは**最大 3 回**で、超えたら止める（`判断待ち`）。3 分待ってもチェックが 0 件のとき、上限を過ぎても終わらないときも止める。CI の再実行はしない。利用者の操作が要る落ち方（シークレット・権限・課金）は直さず止める
+   全部 `completed` で `success`・`neutral`・`skipped`（外部のステータスがあれば `success`）なら通った。落ちたら、失敗のログ（`gh run list --commit <sha> --json databaseId,name,conclusion` → `gh run view <id> --log-failed`）を読み、直して、同じ確認を通してから通常の push をする。直しは**最大 3 回**で、超えたら止める（`判断待ち`）。3 分待ってもチェックが 0 件のとき（手順 1 で、そのリポジトリに CI のワークフローが無いと分かっているなら待たず、通ったものとして進める）、上限を過ぎても終わらないときも止める。CI の再実行はしない。利用者の操作が要る落ち方（シークレット・権限・課金）は直さず止める
 
 `fix` でないとき、または指摘が無いときは、この手順を飛ばす（コミットも push もしない）。
 
@@ -166,14 +169,14 @@ gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> -f query='query($owner
 
 出し先は実効のモードに従う。
 
-- **`post` が切れている（既定）**: GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・`gh api` の POST をしない。結果は最終報告（と、呼び出し側が報告ファイルを指定していればそこ）にだけ書く
+- **`post` が切れている（既定）**: GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・書き込みの `gh api`（POST・PATCH・PUT・DELETE。`gh api graphql` の読み取りの問い合わせは除く）をしない。結果は最終報告（と、呼び出し側が報告ファイルを指定していればそこ）にだけ書く
 - **`post` が入っている**: PR にコメントを **1 件だけ**投稿する。レビュー・スレッドへの返信・resolve はしない
 
   ```bash
   gh pr comment <PR> --body-file <コメントのファイル>
   ```
 
-  本文は、判定・レビューした head（フル SHA）・指摘の一覧（場所と内容）・直したもの（`fix` のとき。push 後の head）・CI の結果・マージの扱い。シークレットが入っていないか読み直してから投稿する。投稿は、手順 3 のあと（直したものが決まってから）に 1 回だけ
+  本文は、判定・レビューした head（フル SHA）・指摘の一覧（場所と内容）・直したもの（`fix` のとき。push 後の head）・CI の結果。マージの結果（した・しない）は、投稿の時点では決まっていないので書かず、最終報告にだけ書く。マージの手前で止まる見込みかを書くときは、`scripts/merge-pr.sh --check <PR> <SHA>`（読むだけ）の結果を使う。シークレットが入っていないか読み直してから投稿する。投稿は、手順 3 のあと（直したものが決まってから）に 1 回だけ
 
 ### 5. マージ（実効のモードが `merge` のときだけ）
 
@@ -182,6 +185,7 @@ gh api graphql -F owner=<owner> -F repo=<repo> -F pr=<PR> -f query='query($owner
 - 判定が「レビュー OK」で、直しの push をしていない（push していれば、head が `--head` と変わるのでマージしない。直したものは、人が見直してから別に頼む）
 - `--head` の 40 桁の SHA が渡され、PR の `headRefOid` と一致する（手順 3 の push 後の head ではなく、**渡された SHA との一致**）
 - CI の全チェックが成功し、コンフリクトが無く、ドラフトでない（`merge-pr.sh` が確かめる）
+- マージで GitHub に自動で閉じられる Issue が無い：`closingIssuesReferences`（手順 1）のうち OPEN のものがあり、`baseRefName` がデフォルトブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）と同じなら、マージするとその Issue が閉じてしまう。マージせず、その番号を報告して止める（このスキルは Issue を close しない。マージは `merge-closeout` で `--close` を決めて行う）
 
 ```bash
 scripts/merge-pr.sh <PR> <--head の SHA>

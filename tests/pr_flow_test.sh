@@ -80,6 +80,12 @@ check "旗のあとの条件の行は読まない（1 行目だけ）" $'PR=83\n
 out="$("$PARSE" 83 --fix $'\nDo not merge')"
 check "引数が分かれて渡されても、最初の改行から後ろは読まない" '0' "$(sed -n 's/^MERGE=//p' <<<"$out")"
 
+out="$(printf '83 --fix --merge\r\n' | "$PARSE")"
+check "標準入力でも読める（CRLF の行末の \\r は落とす）" $'PR=83\nFIX=1\nPOST_COMMENTS=0\nMERGE=1\nHEAD=\nMERGE_STOP=no-head' "$out"
+out="$("$PARSE" <<<'9 --post-comments $(touch '"$tmp"'/pwned) `id`' 2>/dev/null)" && rc=0 || rc=$?
+check "標準入力の引数はシェルに展開されない（未知の引数として失敗する）" "2 " "$rc $out"
+[[ ! -e "$tmp/pwned" ]] && ok "標準入力の中の \$(...) は実行されない" || ng "標準入力の中の \$(...) が実行された"
+
 out="$("$PARSE" '7 *' 2>/dev/null)" && rc=0 || rc=$?
 check "glob の記号は展開せず、PR 番号として読めないので失敗する" '2' "$rc"
 
@@ -94,6 +100,8 @@ fails "--head に値が無いと失敗する" "$PARSE" '1 --merge --head'
 fails "--head が 40 桁でないと失敗する" "$PARSE" '1 --merge --head abc123'
 fails "--head の値が旗だと失敗する" "$PARSE" '1 --head --merge'
 fails "--head が 16 進でないと失敗する" "$PARSE" "1 --merge --head ${sha//0/z}"
+fails "--head= の値が空だと失敗する" "$PARSE" '1 --merge --head='
+fails "--head=<SHA> と --head <SHA> の混在で重複すると失敗する" "$PARSE" "1 --head=$sha --head $sha"
 fails "--head が重複すると失敗する" "$PARSE" "1 --merge --head $sha --head $other"
 
 # --- 2. merge-pr.sh（gh をスタブにする） -------------------------------------------------------
@@ -106,7 +114,14 @@ cat >"$stubdir/gh" <<'STUB'
 printf '%s\n' "$*" >>"$GH_LOG"
 case "$1 $2" in
 "pr view")
-    if [[ -f "$GH_MERGED_MARK" ]]; then cat "$GH_VIEW_AFTER"; else cat "$GH_VIEW"; fi
+    if [[ -f "$GH_MERGED_MARK" ]]; then
+        cat "$GH_VIEW_AFTER"
+    elif [[ -n "${GH_VIEW_FIRST:-}" && ! -f "$GH_FIRST_MARK" ]]; then
+        : >"$GH_FIRST_MARK"
+        cat "$GH_VIEW_FIRST"
+    else
+        cat "$GH_VIEW"
+    fi
     ;;
 "pr merge")
     : >"$GH_MERGED_MARK"
@@ -141,8 +156,9 @@ run_merge() {
     local fixture="$1"
     shift
     : >"$tmp/gh.log"
-    rm -f "$tmp/merged.mark"
-    out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_VIEW="$fixture" GH_VIEW_AFTER="$tmp/after.json" GH_MERGED_MARK="$tmp/merged.mark" \
+    rm -f "$tmp/merged.mark" "$tmp/first.mark"
+    out="$(PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_VIEW="$fixture" GH_VIEW_AFTER="${GH_VIEW_AFTER_OVERRIDE:-$tmp/after.json}" GH_MERGED_MARK="$tmp/merged.mark" \
+        GH_VIEW_FIRST="${GH_VIEW_FIRST_OVERRIDE:-}" GH_FIRST_MARK="$tmp/first.mark" PR_FLOW_RETRY_SLEEP=0 \
         GH_PARENTS="p1,p2" "$MERGE" "$@" 2>/dev/null)" && rc=0 || rc=$?
     log="$(cat "$tmp/gh.log")"
 }
@@ -194,9 +210,40 @@ refuses "ドラフトならマージしない" "$tmp/draft.json" "ドラフト"
 jq '.state = "CLOSED"' "$tmp/ok.json" >"$tmp/closed.json"
 refuses "OPEN でなければマージしない" "$tmp/closed.json" "OPEN でない"
 
+for st in BEHIND UNSTABLE HAS_HOOKS DRAFT UNKNOWN; do
+    jq --arg s "$st" '.mergeStateStatus = $s' "$tmp/ok.json" >"$tmp/state-$st.json"
+    refuses "mergeStateStatus が $st ならマージしない" "$tmp/state-$st.json" "$st"
+done
+for c in CANCELLED TIMED_OUT ACTION_REQUIRED STALE STARTUP_FAILURE; do
+    jq --arg c "$c" '.statusCheckRollup[0].conclusion = $c' "$tmp/ok.json" >"$tmp/concl-$c.json"
+    refuses "チェックの結論が $c ならマージしない" "$tmp/concl-$c.json" "失敗"
+done
+for st in ERROR EXPECTED; do
+    jq --arg s "$st" '.statusCheckRollup[2].state = $s' "$tmp/ok.json" >"$tmp/ctx-$st.json"
+    refuses "外部のステータスが $st ならマージしない" "$tmp/ctx-$st.json" "チェックが"
+done
 jq '.statusCheckRollup = []' "$tmp/ok.json" >"$tmp/no-ci.json"
 run_merge "$tmp/no-ci.json" --check 12 "$sha"
 check "CI のチェックが 0 件ならそのまま通す（CI の無いリポジトリ）" "OK: PR #12 head=$sha" "$out"
+
+jq '.statusCheckRollup = null' "$tmp/ok.json" >"$tmp/null-ci.json"
+run_merge "$tmp/null-ci.json" --check 12 "$sha"
+check "statusCheckRollup が null でも落ちない（チェック 0 件と同じ）" "OK: PR #12 head=$sha" "$out"
+
+# mergeable は GitHub が遅れて計算する（UNKNOWN）。読み直して、決まったらそれに従う
+jq '.mergeable = "UNKNOWN"' "$tmp/ok.json" >"$tmp/first-unknown.json"
+GH_VIEW_FIRST_OVERRIDE="$tmp/first-unknown.json" run_merge "$tmp/ok.json" 12 "$sha"
+check "mergeable が一時的に UNKNOWN でも、読み直してマージできる" "MERGED: PR #12 merge=$merge_commit parents=p1,p2" "$out"
+GH_VIEW_FIRST_OVERRIDE="$tmp/first-unknown.json" run_merge "$tmp/conflict.json" 12 "$sha"
+check "UNKNOWN のあとでコンフリクトと分かればマージしない" "10" "$rc"
+
+# マージ直後に mergeCommit が遅れる／無いときも、マージしたことを隠さない
+echo '{"state":"MERGED","mergeCommit":null}' >"$tmp/after-nosha.json"
+GH_VIEW_AFTER_OVERRIDE="$tmp/after-nosha.json" run_merge "$tmp/ok.json" 12 "$sha"
+check "マージ済みで SHA だけ読めないときは STOP にせず exit 0" "0 MERGED: PR #12 merge=unknown parents=unknown" "$rc $out"
+echo '{"state":"OPEN","mergeCommit":null}' >"$tmp/after-open.json"
+GH_VIEW_AFTER_OVERRIDE="$tmp/after-open.json" run_merge "$tmp/ok.json" 12 "$sha"
+check "gh pr merge のあとも OPEN なら exit 11 で STOP" "11 STOP: マージ後の state が MERGED でない（OPEN）" "$rc $out"
 
 # マージを試みて失敗したときは exit 11（成功と見せない）
 : >"$tmp/gh.log"
@@ -246,7 +293,9 @@ for v in .claude/skills .codex/skills omp/skills; do
         '**何もせず**、理由を添えて状態 `失敗` で返す' \
         '旗が無ければ、コードを直さない・GitHub へ何も書かない・マージしない' \
         '条件の行が、旗より**多くを許す**' \
-        'GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・`gh api` の POST をしない' \
+        'GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・書き込みの `gh api`' \
+        'scripts/parse-args.sh <<'"'"'ARGS'"'"'' \
+        'マージで GitHub に自動で閉じられる Issue が無い' \
         'PR にコメントを **1 件だけ**投稿する' \
         'git push origin HEAD:refs/heads/<headRefName>' \
         '- 状態: 完了 | 判断待ち | 失敗'; do
