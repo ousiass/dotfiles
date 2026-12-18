@@ -6,7 +6,8 @@
 #
 # 守るもの:
 #   1. issue-ready の結果 JSON が Nefos Base との契約どおりであること
-#      （最後の 1 行・キーの順・reasons の上限 200 字 / 10 件・ready と reasons の矛盾を出さない）。
+#      （最後の 1 行・キーの順・category（ready / not_ready / maybe_done / needs_verify）と ready の対応・
+#      true / false の旧い呼び方・reasons の上限 200 字 / 10 件・ready と reasons の矛盾を出さない）。
 #   2. pr-batch の進み具合のコメントが契約どおりの 1 行になり、不正な step / batch / attempt を出さないこと。
 #   3. .claude と .codex の補助スクリプトと SKILL.md の本文（frontmatter を除く）が一致していること。
 #   4. omp/skills の issue-ready・pr-batch が .claude 版と中身まで同じであること
@@ -23,6 +24,8 @@
 #      PR 自身のベースとの差分でレビューすること（3 か所の文面）。あわせて、その手順（<base> から切ったまとめの
 #      ブランチへ `git merge --signoff --no-ff` で取り込み、レビュー用の差分は origin/<baseRefName>...<head>）が
 #      実際の git で成り立つこと（ベースが違う PR の変更だけが差分に出て、取り込みもできる）。
+#  10. issue-ready の SKILL.md（.claude・.codex・omp）に、区分を先に確かめる段・needs_verify を優先すること・
+#      具体的な証拠があるときだけ選ぶこと・category を省いてよいこと、が同じ文面で書かれていること。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,9 +55,10 @@ fails() {
 out="$("$EMIT" 139 true)"
 check "レディ: reasons は空の配列" '[]' "$(jq -c '.issue_ready.reasons' <<<"$out")"
 check "レディ: ready=true・number=139" 'true 139' "$(jq -r '.issue_ready | "\(.ready) \(.number)"' <<<"$out")"
+check "レディ: true は category=ready（旧い呼び方）" 'ready' "$(jq -r '.issue_ready.category' <<<"$out")"
 check "出力は 1 行" '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
 check "トップのキーは issue_ready だけ" '["issue_ready"]' "$(jq -c 'keys' <<<"$out")"
-check "issue_ready のキーは number → ready → reasons → checked_at の順" '["number","ready","reasons","checked_at"]' "$(jq -c '.issue_ready | keys_unsorted' <<<"$out")"
+check "issue_ready のキーは number → ready → category → reasons → checked_at の順" '["number","ready","category","reasons","checked_at"]' "$(jq -c '.issue_ready | keys_unsorted' <<<"$out")"
 if [[ "$(jq -r '.issue_ready.checked_at' <<<"$out")" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
     ok "checked_at は UTC の ISO 8601（Z 付き）"
 else
@@ -65,7 +69,26 @@ reason='再現手順に、ログインの方法（OAuth かパスワードか）
 out="$("$EMIT" 139 false "$reason")"
 check "レディでない: reasons に理由がそのまま入る（日本語を \\u にしない）" "$reason" "$(jq -r '.issue_ready.reasons[0]' <<<"$out")"
 check "レディでない: ready=false" 'false' "$(jq -r '.issue_ready.ready' <<<"$out")"
+check "レディでない: false は category=not_ready（旧い呼び方）" 'not_ready' "$(jq -r '.issue_ready.category' <<<"$out")"
 if [[ "$out" == *"$reason"* ]]; then ok "日本語は生のまま出力される"; else ng "日本語が escape されている: $out"; fi
+
+# 区分（category）。ready は ready のときだけ true。maybe_done・needs_verify は false で、理由（根拠）が要る
+out="$("$EMIT" 139 ready)"
+check "category=ready: ready=true・理由は空" 'true ready []' "$(jq -r '.issue_ready | "\(.ready) \(.category) \(.reasons | tojson)"' <<<"$out")"
+out="$("$EMIT" 139 not_ready "$reason")"
+check "category=not_ready: ready=false" 'false not_ready' "$(jq -r '.issue_ready | "\(.ready) \(.category)"' <<<"$out")"
+for cat in maybe_done needs_verify; do
+    out="$("$EMIT" 140 "$cat" "PR #142（マージ済み）が受け入れ条件を実装している")"
+    check "category=$cat: ready=false・category・根拠が入る" "false $cat PR #142（マージ済み）が受け入れ条件を実装している" \
+        "$(jq -r '.issue_ready | "\(.ready) \(.category) \(.reasons[0])"' <<<"$out")"
+    check "category=$cat: キーは number → ready → category → reasons → checked_at の順" '["number","ready","category","reasons","checked_at"]' \
+        "$(jq -c '.issue_ready | keys_unsorted' <<<"$out")"
+    check "category=$cat: 出力は 1 行" '1' "$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
+    fails "category=$cat に理由が無いと失敗する（矛盾）" "$EMIT" 140 "$cat"
+done
+fails "category=ready に理由を付けると失敗する（矛盾）" "$EMIT" 1 ready "理由"
+fails "category=not_ready に理由が無いと失敗する（矛盾）" "$EMIT" 1 not_ready
+fails "未知の category は失敗する" "$EMIT" 1 unknown "理由"
 
 long="$(printf 'あ%.0s' $(seq 1 250))"
 out="$("$EMIT" 1 false "$long")"
@@ -87,7 +110,7 @@ check "200 字で切って末尾に空白が残らない" '199' "$(jq -r '.issue
 
 fails "ready=true に理由を付けると失敗する（矛盾）" "$EMIT" 1 true "理由"
 fails "ready=false に理由が無いと失敗する（矛盾）" "$EMIT" 1 false
-fails "ready が true / false 以外だと失敗する" "$EMIT" 1 yes
+fails "第 2 引数が true / false / 区分以外だと失敗する" "$EMIT" 1 yes
 fails "number が数字でないと失敗する" "$EMIT" abc true
 fails "number が 0 だと失敗する" "$EMIT" 0 true
 fails "空の理由は失敗する" "$EMIT" 1 false "  "
@@ -405,6 +428,26 @@ check "最終報告の例: excluded は {pr, reason} の配列" 'true' \
 # 説明の表に、status の 4 つの値と stage の説明がある
 for v in ready needs-decision failed no-pr; do
     if grep -qF -- "| \`$v\` | \`" "$MS"; then ok "status の表に「${v}」がある"; else ng "status の表に「${v}」が無い"; fi
+done
+
+# --- 10. issue-ready: 区分（maybe_done / needs_verify）を先に確かめる手順 ---------------------------
+
+for v in .claude/skills .codex/skills omp/skills; do
+    f="$DOTFILES_DIR/$v/issue-ready/SKILL.md"
+    for phrase in \
+        '3. **区分を先に確かめる**' \
+        '両方に当たるときは `needs_verify` を優先する' \
+        '**証拠が具体的なときだけ**選ぶ' \
+        '`maybe_done`・`needs_verify` は、レディかどうかの対象外で「レディではない」' \
+        '省いてもよい（Nefos Base は、省かれたら `ready` の値から決める。旧い形との互換）' \
+        'scripts/emit-result.sh <番号> maybe_done' \
+        'scripts/emit-result.sh <番号> needs_verify'; do
+        if grep -qF -- "$phrase" "$f"; then
+            ok "issue-ready に「${phrase}」がある: $v"
+        else
+            ng "issue-ready に「${phrase}」が無い: $v"
+        fi
+    done
 done
 
 exit "$fail"
