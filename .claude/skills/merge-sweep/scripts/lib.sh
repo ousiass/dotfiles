@@ -21,6 +21,7 @@ ms_die() {
 
 # ms_in_list <値> "<空白区切りの一覧>"
 ms_in_list() {
+    [[ -n "$1" && "$1" != *[[:space:]]* ]] || return 1 # 空白入りの 1 引数（"a b"）が、隣り合う 2 語として通らないように
     case " $2 " in
     *" $1 "*) return 0 ;;
     esac

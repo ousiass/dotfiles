@@ -187,7 +187,7 @@ Nefos Base は、統合 PR のコメントから進み具合と結果を読む�
 ```
 
 - `status` は `ready`・`needs-decision`・`failed`・`no-pr`（下の表）。`--ci` は `success`・`failure`・`pending`・`none`。`ready` は `--ci success` のときだけ
-- `--head-sha` は、push 済みのまとめのブランチの先頭（`git rev-parse HEAD`）。統合 PR の head と違うと、何も書かずに失敗する
+- `--head-sha` は、push 済みのまとめのブランチの先頭（`git rev-parse origin/<branch>`。未 push のコミットがあると統合 PR の head と合わない）。統合 PR の head と違うと、何も書かずに失敗する
 - `needs-decision`・`failed` には `--decision`（理由）が要り、それ以外では付けない
 - 標準出力の最後の 1 行が結果の JSON（1 行）。最終報告の「結果 JSON」にそのまま入れる（呼び出し側が報告ファイルを指定していれば、そこにも）
 
@@ -244,7 +244,7 @@ PR ごとに、次の `review` → `merge` → `resolve` → `fix` を済ませ�
 3. **`resolve`**: コンフリクトが出たら、**両方の変更の意図を残して**解消する（これまでに取り込んだ PR の意図も、この PR の意図も）。`git diff --name-only --diff-filter=U` が空で、`git diff --check` がマーカーを報告しないことを確かめ、`git commit -s` で完了する。両方の意図を残せないときは `git merge --abort` で取り込みをやめ、その PR を組から外す（理由に、どのファイルのどの意図がぶつかったかを書く）。
 4. **`fix`**: `review` で挙げた指摘のうち、まとめのブランチの上で直せるものを直し、`git commit -s -m "fix: <説明>"`。直した内容は PR ごとに控える（最終報告と PR 本文に書く）。直さなかった指摘は、理由を添えて控える。
 
-5. **最初に取り込めた 1 本だけ: 統合 PR をドラフトで作る。** `merge`（コンフリクトがあれば `resolve`）が終わった時点で、push して、`open-pr.sh` で統合 PR をドラフトで作る。`open-pr.sh` は、PR を作るのと同じ手順の中で進み具合のコメントを 1 件作る（PR が 1 本だけのときも、必ず作る）。最初の段階は、作った時点の段階から（続く PR があれば `reviewing`、この PR の直しが残っていれば `fixing`、最後の PR で直しも無ければ `local-checks`）。本文は手順 3 の項目のうち、分かっている分だけ書き、最後に完成させる。
+5. **最初に取り込めた 1 本だけ: 統合 PR をドラフトで作る。** `merge`（コンフリクトがあれば `resolve`）が終わった時点で、push して、`open-pr.sh` で統合 PR をドラフトで作る。`open-pr.sh` は、PR を作るのと同じ手順の中で進み具合のコメントを 1 件作る（PR が 1 本だけのときも、必ず作る）。`reviewing`・`fixing` を渡すときは `--current` が要る（`open-pr.sh` は PR を作る前に引数を検証し、足りなければ PR を作らずに失敗する）。最初の段階は、作った時点の段階から（続く PR があれば `reviewing`、この PR の直しが残っていれば `fixing`、最後の PR で直しも無ければ `local-checks`）。本文は手順 3 の項目のうち、分かっている分だけ書き、最後に完成させる。
 
    ```bash
    git push origin HEAD:refs/heads/<branch>
@@ -252,6 +252,7 @@ PR ごとに、次の `review` → `merge` → `resolve` → `fix` を済ませ�
    printf '%s\n' "<本文>" > "$body_md"
    integration_pr="$(<scripts>/open-pr.sh <owner>/<repo> <base> <branch> "merge-sweep: #<pr1>…" "$body_md" <stage> \
      --included <pr1> [--current <pr>] [--pending …] [--excluded …])"
+   rm -f "$body_md"
    ```
 
    `open-pr.sh` が非 0 で終わったときは、出たメッセージのとおり直す（PR を作れていてコメントだけ書けなかったときは、`progress.sh` を同じ引数で実行し直す。PR をもう一度作らない）。最初の PR が組から外れたときは、まだ作らない（次に取り込めた PR で作る）。以降の PR は、1 本済むごとに通常の push だけ行う。

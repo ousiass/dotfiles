@@ -47,12 +47,14 @@ esac
 if [[ "$pr" == none ]]; then
     [[ "$status" != ready ]] || ms_die "ready は統合 PR が要る"
     [[ "$opt_ci" == none ]] || ms_die "統合 PR が無いときの --ci は none"
+    [[ "$status" != no-pr || "$included_json" == '[]' ]] || ms_die "no-pr は取り込んだ PR が無いとき（--included を付けない）"
     pr_json=null
 else
     ms_check_repo "$repo"
     ms_check_pr "$pr"
     [[ "$status" != no-pr ]] || ms_die "no-pr は統合 PR が無いときの status（番号は none）"
     [[ -n "$opt_base" && -n "$opt_branch" && -n "$opt_head_sha" ]] || ms_die "統合 PR があるときは --base・--branch・--head-sha が要る"
+    [[ "$included_json" != '[]' ]] || ms_die "統合 PR があるときは --included（取り込んだ PR）が要る（結果の close_candidates になる）"
     pr_json="$pr"
 fi
 if [[ "$status" == no-pr ]]; then
@@ -92,12 +94,13 @@ if [[ "$pr" != none ]]; then
     # 3. 結果のコメントを 1 件足す（書き換えない）。同じ JSON がすでにあれば足さない（実行し直しで増やさない）
     printf '%s\n```json\n%s\n```\n' "$MS_RESULT_MARKER" "$(jq . <<<"$result_json")" >"$result_md"
     result_id=""
+    result_ids="$(ms_comment_ids "$repo" "$pr" "$MS_RESULT_MARKER")" # gh が失敗したら、ここで止まる（プロセス置換では止まらない）
     while IFS= read -r cid; do
         [[ -n "$cid" ]] || continue
         if [[ "$(ms_comment_body "$repo" "$cid" | ms_json_of_body | jq -cS . 2>/dev/null)" == "$(jq -cS . <<<"$result_json")" ]]; then
             result_id="$cid"
         fi
-    done < <(ms_comment_ids "$repo" "$pr" "$MS_RESULT_MARKER")
+    done <<<"$result_ids"
     if [[ -z "$result_id" ]]; then
         result_id="$(gh api "repos/${repo}/issues/${pr}/comments" -F "body=@${result_md}" --jq .id)"
     fi

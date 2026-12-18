@@ -23,6 +23,9 @@ ms_check_repo "$repo"
 ms_in_list "$stage" "$MS_STAGES" || ms_die "stage が不正（許されるのは ${MS_STAGES} だけ）: ${stage}"
 [[ -f "$body_file" ]] || ms_die "本文のファイルが無い: ${body_file}"
 
+# PR を作ってから進み具合の引数の誤りで落ちて、PR だけ残るのを防ぐ（progress.sh と同じ検証を先に行う）
+MS_VALIDATE_ONLY=1 "${SELF_DIR}/progress.sh" "$repo" 1 "$stage" "$@" >/dev/null
+
 url="$(gh pr create -R "$repo" --draft --base "$base" --head "$branch" --title "$title" --body-file "$body_file" | tail -n 1)"
 pr="${url##*/}"
 [[ "$pr" =~ ^[1-9][0-9]*$ ]] || ms_die "gh pr create の出力から PR 番号を読めない: ${url}"

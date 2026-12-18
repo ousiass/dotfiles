@@ -8,6 +8,7 @@
 # - stage は reviewing・merging・resolving-conflict・fixing・local-checks・ci-waiting・ci-fixing・ready・needs-decision・failed だけ
 # - --current は reviewing・merging・resolving-conflict・fixing のときだけ必須、それ以外では付けられない
 # - 標準出力にコメントの id を 1 行で出す
+# - 環境変数 MS_VALIDATE_ONLY を付けると、引数の検証だけして GitHub には何も書かずに終わる
 # opt_* は ms_parse_opts（lib.sh）が入れる
 # shellcheck disable=SC2154
 set -euo pipefail
@@ -33,6 +34,12 @@ else
     [[ -z "$opt_current" ]] || ms_die "stage=${stage} では --current を付けない"
     current_json=null
 fi
+# 検証だけして終わる（open-pr.sh が、PR を作る前に引数を確かめるため）
+[[ -z "${MS_VALIDATE_ONLY:-}" ]] || {
+    ms_nums_json "$opt_included" >/dev/null
+    ms_nums_json "$opt_pending" >/dev/null
+    exit 0
+}
 included_json="$(ms_nums_json "$opt_included")"
 pending_json="$(ms_nums_json "$opt_pending")"
 n_inc="$(jq 'length' <<<"$included_json")"

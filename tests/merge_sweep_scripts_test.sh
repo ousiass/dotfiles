@@ -158,7 +158,7 @@ doc_stages="$(awk '$0 == "| stage | 段階 |" { t = 1; getline; next } t && !/^\
 check "許可リストは SKILL.md の stage の表と同じ（順も同じ）" "$doc_stages" "$MS_STAGES"
 
 fresh bad
-for bad in 'done' stopped ci ci_fix merge success Ready 'ready ' ''; do
+for bad in 'done' stopped ci ci_fix merge success Ready 'ready ' 'ci-waiting ci-fixing' 'ready needs-decision' ' ' ''; do
     fails "stage「${bad}」は書けない" "$SCRIPTS/progress.sh" "$R" 7 "$bad"
 done
 check "不正な stage のときは GitHub を一度も呼ばない" '' "$(calls)"
@@ -206,6 +206,12 @@ jq -n '[{id: 5, repo: "o/r", pr: 7, body: "ご確認ください\n<!-- nefos-bas
 id2="$("$SCRIPTS/progress.sh" "$R" 7 ci-waiting)"
 check "マーカーで始まらないコメントは書き換えず、新しく作る" '1001 2' "${id2} $(jq 'length' "$FAKE_GH_DIR/comments.json")"
 
+# 進み具合が（何かの事情で）2 件あっても、1 件目だけを書き換える
+fresh r
+jq -n '[{id: 8, repo: "o/r", pr: 7, body: "<!-- nefos-base:merge-sweep:progress -->\nold1"}, {id: 9, repo: "o/r", pr: 7, body: "<!-- nefos-base:merge-sweep:progress -->\nold2"}]' >"$FAKE_GH_DIR/comments.json"
+check "マーカー付きが複数あれば、先頭の 1 件の id を返す" '8' "$("$SCRIPTS/progress.sh" "$R" 7 ci-waiting)"
+check "2 件目は触らない" 'old2' "$(jq -r '.[1].body' "$FAKE_GH_DIR/comments.json" | tail -n1)"
+
 # --- 3. open-pr.sh ------------------------------------------------------------------------
 
 fresh o
@@ -217,6 +223,9 @@ check "作った時点で進み具合のコメントが 1 件できている（P
 check "最初の stage は渡したもの" 'local-checks' "$(jq -r '.[0].body' "$FAKE_GH_DIR/comments.json" | ms_json_of_body | jq -r .stage)"
 check "本文のファイルが --body-file で渡る" '本文' "$(cat "$FAKE_GH_DIR/created-body.md")"
 check "gh pr create が先、コメントが後" 'pr api' "$(calls | awk '{print $1}' | grep -E '^(pr|api)$' | awk '!s[$0]++' | tr '\n' ' ' | sed 's/ $//')"
+fresh o
+fails "reviewing に --current が無いと、PR を作る前に失敗する" "$SCRIPTS/open-pr.sh" "$R" main b t "$tmp/body.md" reviewing --included 11
+check "引数が足りないときは PR もコメントも作らない" '' "$(calls)"
 fresh o
 fails "stage が不正だと PR を作らない" "$SCRIPTS/open-pr.sh" "$R" main b t "$tmp/body.md" 'done'
 check "不正な stage のとき gh を呼ばない" '' "$(calls)"
@@ -275,7 +284,7 @@ check "needs-decision: 結果のコメントが 1 件" '1' "$(comments_with "$RE
 fresh n
 export FAKE_GH_HEAD="$SHA"
 echo true >"$FAKE_GH_DIR/draft-7"
-"$SCRIPTS/finish.sh" "$R" 7 failed --base main --branch b --head-sha "$SHA" --ci none --decision 'gh が使えない' >/dev/null 2>&1
+"$SCRIPTS/finish.sh" "$R" 7 failed --base main --branch b --head-sha "$SHA" --ci none --included 11 --decision 'gh が使えない' >/dev/null 2>&1
 check "failed: 進み具合と結果が書かれる" '1 1' "$(comments_with "$PROGRESS_MARKER") $(comments_with "$RESULT_MARKER")"
 
 # 入力の矛盾は、GitHub に何も書かずに失敗する
@@ -287,7 +296,10 @@ fails "failed に --decision が無いと失敗する" "$SCRIPTS/finish.sh" "$R"
 fails "ready に --decision を付けると失敗する" "$SCRIPTS/finish.sh" "$R" 7 ready --base main --branch b --head-sha "$SHA" --ci success --decision x
 fails "status が不正（done）だと失敗する" "$SCRIPTS/finish.sh" "$R" 7 'done' --base main --branch b --head-sha "$SHA" --ci success
 fails "status が不正（完了）だと失敗する" "$SCRIPTS/finish.sh" "$R" 7 完了 --base main --branch b --head-sha "$SHA" --ci success
-fails "ci が不正だと失敗する" "$SCRIPTS/finish.sh" "$R" 7 failed --base main --branch b --head-sha "$SHA" --ci ok --decision x
+fails "ci が不正だと失敗する" "$SCRIPTS/finish.sh" "$R" 7 failed --base main --branch b --head-sha "$SHA" --ci ok --included 11 --decision x
+fails "status に空白入りの 2 語は通らない" "$SCRIPTS/finish.sh" "$R" 7 'ready needs-decision' --base main --branch b --head-sha "$SHA" --ci success --included 11
+fails "統合 PR があるのに --included が無いと失敗する" "$SCRIPTS/finish.sh" "$R" 7 ready --base main --branch b --head-sha "$SHA" --ci success
+fails "no-pr に --included を付けると失敗する" "$SCRIPTS/finish.sh" - none no-pr --base main --ci none --included 11
 fails "head-sha が 40 桁でないと失敗する" "$SCRIPTS/finish.sh" "$R" 7 ready --base main --branch b --head-sha abc123 --ci success
 fails "統合 PR があるのに head-sha が無いと失敗する" "$SCRIPTS/finish.sh" "$R" 7 ready --base main --branch b --ci success
 fails "no-pr に統合 PR の番号を付けると失敗する" "$SCRIPTS/finish.sh" "$R" 7 no-pr --base main --ci none
