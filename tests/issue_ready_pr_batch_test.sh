@@ -19,6 +19,10 @@
 #      統合 PR をマージしない・Fixes / Closes を書かない・テストを消さない、が同じ文面で書かれていること。
 #   8. merge-sweep の SKILL.md にある、進み具合・最終報告のコメントの例が、説明どおり（マーカーが 1 行目・
 #      JSON コードブロック 1 つ・キーの順・stage と status の固定の値・型・各項目の説明の表）であること。
+#   9. merge-sweep が、PR の元のベース（baseRefName）が統合 PR のベース <base> と違うだけでは組から外さず、
+#      PR 自身のベースとの差分でレビューすること（3 か所の文面）。あわせて、その手順（<base> から切ったまとめの
+#      ブランチへ `git merge --signoff --no-ff` で取り込み、レビュー用の差分は origin/<baseRefName>...<head>）が
+#      実際の git で成り立つこと（ベースが違う PR の変更だけが差分に出て、取り込みもできる）。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -233,6 +237,75 @@ for v in .claude/skills .codex/skills omp/skills; do
         fi
     done
 done
+
+# --- 9. merge-sweep: ベースが違う PR を、ベースの違いだけで外さない --------------------------------
+
+for v in .claude/skills .codex/skills omp/skills; do
+    f="$DOTFILES_DIR/$v/merge-sweep/SKILL.md"
+    # 外す条件の一覧（手順 0）に、ベース不一致が残っていないこと
+    if grep -qF -- '- PR のベース（`baseRefName`）が `<base>` と一致しない' "$f"; then
+        ng "merge-sweep が、ベースが違う PR を組から外す条件を持っている: $v"
+    else
+        ok "merge-sweep は、ベースの違いだけでは組から外さない（外す条件に無い）: $v"
+    fi
+    for phrase in \
+        '`baseRefName`）が `<base>` と違っていても、それだけでは組から外さない' \
+        'git diff origin/<baseRefName>...<head>' \
+        'git diff origin/<base>...<head>' \
+        'git log --oneline origin/<base>..<head>' \
+        '`mergeable` は PR 自身のベースに対する値'; do
+        if grep -qF -- "$phrase" "$f"; then
+            ok "merge-sweep に「${phrase}」がある: $v"
+        else
+            ng "merge-sweep に「${phrase}」が無い: $v"
+        fi
+    done
+    # ほかの外す条件は変えない
+    for phrase in \
+        '- `state` が `OPEN` でない、ドラフト' \
+        '- 手順 1 のレビューで、入れると危ないと判断した' \
+        '- 手順 1 で、両方の意図を残せないコンフリクトに当たった'; do
+        if grep -qF -- "$phrase" "$f"; then
+            ok "merge-sweep の外す条件「${phrase}」が残っている: $v"
+        else
+            ng "merge-sweep の外す条件「${phrase}」が無い: $v"
+        fi
+    done
+done
+
+# 実際の git で、手順（まとめのブランチへ --signoff --no-ff で取り込む・レビュー用の差分は PR 自身のベースから）が成り立つ
+tmp="$(mktemp -d)"
+gitcfg="$tmp/gitconfig"
+printf '[user]\n\tname = test\n\temail = test@example.com\n' > "$gitcfg"
+g() { GIT_CONFIG_GLOBAL="$gitcfg" GIT_CONFIG_SYSTEM=/dev/null git -C "$tmp/repo" "$@"; }
+mkdir "$tmp/repo"
+g init -q -b main
+echo base > "$tmp/repo/a.txt"
+g add a.txt; g commit -q -m "feat: base"
+g checkout -q -b feature-a                       # PR A のブランチ（ベースは main）
+echo a > "$tmp/repo/a-only.txt"
+g add a-only.txt; g commit -q -m "feat: a"
+g checkout -q -b feature-b                       # PR B のブランチ（ベースは feature-a。<base> の main と違う）
+echo b > "$tmp/repo/b-only.txt"
+g add b-only.txt; g commit -q -m "feat: b"
+head_b="$(g rev-parse HEAD)"
+g checkout -q main
+g checkout -q -b merge-sweep/test                # まとめのブランチ（<base> = main から切る）
+
+check "ベースが違う PR のレビュー用の差分は、その PR の変更だけ（origin/<baseRefName>...<head>）" \
+    'b-only.txt' "$(g diff --name-only "feature-a...$head_b" | tr '\n' ' ' | sed 's/ $//')"
+check "まとめのブランチへ入る実際の差分（origin/<base>...<head>）には、ベース側の別の変更も入る" \
+    'a-only.txt b-only.txt' "$(g diff --name-only "main...$head_b" | tr '\n' ' ' | sed 's/ $//')"
+check "<base> からの log で、一緒に入る別の変更が分かる" \
+    'feat: b feat: a' "$(g log --format=%s "main..$head_b" | tr '\n' ' ' | sed 's/ $//')"
+if g merge --signoff --no-ff -q -m "Merge #2: b" "$head_b" >/dev/null 2>&1; then
+    ok "ベースが違う PR を、<base> から切ったまとめのブランチへ --signoff --no-ff で取り込める"
+else
+    ng "ベースが違う PR を取り込めない"
+fi
+check "取り込みはマージコミット（親が 2 つ）で、Signed-off-by が付く" \
+    '2 1' "$(g rev-list --parents -n 1 HEAD | awk '{print NF-1}') $(g log -1 --format=%B | grep -c '^Signed-off-by: ')"
+rm -rf "$tmp"
 
 # pr-batch の中身は変えない（merge-sweep は別のスキル）。merge-sweep が pr-batch の「ベースへ直接マージ」を持ち込まない。
 for v in .claude/skills .codex/skills omp/skills; do
