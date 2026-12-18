@@ -149,8 +149,7 @@ body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0
 for skill in issue-ready pr-batch merge-sweep; do
     for f in "$DOTFILES_DIR/.claude/skills/$skill/scripts/"*.sh; do
         if [[ ! -e "$f" ]]; then
-            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
-            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            ng "scripts/*.sh が見つからない: $skill"
             continue
         fi
         name="$(basename "$f")"
@@ -189,8 +188,7 @@ for skill in issue-ready pr-batch merge-sweep; do
     fi
     for f in "$DOTFILES_DIR/omp/skills/$skill/scripts/"*.sh; do
         if [[ ! -e "$f" ]]; then
-            # merge-sweep だけは補助スクリプトを持たない。ほかのスキルで scripts/*.sh が無いのは異常。
-            [[ "$skill" == merge-sweep ]] || ng "scripts/*.sh が見つからない: $skill"
+            ng "scripts/*.sh が見つからない: $skill"
             continue
         fi
         if [[ -x "$f" ]]; then
@@ -250,13 +248,24 @@ for v in .claude/skills .codex/skills omp/skills; do
         '<!-- nefos-base:merge-sweep:progress -->' \
         '<!-- nefos-base:merge-sweep:result -->' \
         '1 件だけ。段階が変わるたびに**同じコメントを書き換える**' \
-        'gh api -X PATCH' \
-        'gh pr ready <integration_pr>' \
-        'gh pr create --draft'; do
+        '<scripts>/progress.sh' \
+        '<scripts>/open-pr.sh' \
+        '<scripts>/finish.sh' \
+        'どの終わり方でも（成功・失敗・判断待ち・全部外れた）、最終報告の前に必ず `<scripts>/finish.sh` を実行する'; do
         if grep -qF -- "$phrase" "$f"; then
             ok "merge-sweep に「${phrase}」がある: $v"
         else
             ng "merge-sweep に「${phrase}」が無い: $v"
+        fi
+    done
+    # 統合 PR をドラフトで作る・進み具合を書き換える・ドラフトを外す処理は、補助スクリプトが持つ（動きは merge_sweep_scripts_test.sh で確かめる）
+    for pair in 'gh api -X PATCH:progress.sh' 'gh pr create -R "$repo" --draft:open-pr.sh' 'gh pr ready:finish.sh'; do
+        phrase="${pair%%:*}"
+        script="${pair##*:}"
+        if grep -qF -- "$phrase" "$DOTFILES_DIR/$v/merge-sweep/scripts/$script"; then
+            ok "merge-sweep/scripts/${script} に「${phrase}」がある: $v"
+        else
+            ng "merge-sweep/scripts/${script} に「${phrase}」が無い: $v"
         fi
     done
 done
