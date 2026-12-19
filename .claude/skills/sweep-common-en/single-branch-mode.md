@@ -55,7 +55,7 @@ Run phase 2 of normal mode (in-flight pipeline) as is. The differences are only 
 ### At launch (differences in the agent prompt)
 
 - The worktree branches from **`$int_branch`, not the base branch**:
-  `git worktree add <path> -b <work_branch> "$int_branch"`
+  `git worktree add <path> -b <work_branch> "$int_branch"`. The `origin/<base_branch>` fetch, fork point, and lag check/merge on reuse in step 1 of `issue-sweep` 2-2 (including stopping on a failed `git fetch`) are **replaced wholesale by `$int_branch` (the local integration branch)**. Never cut from the base branch and never merge `origin/<base_branch>` here (taking the base in is S-2's job)
 - **Do not let it create a PR.** Forbid `gh pr create`, and stop at commit + push using sub-skills with `--no-pr` (`/impl #<n> --auto --no-pr` etc.; the Japanese sub-skills, because the `-en` ones do not implement `--auto` / `--no-pr`)
 - **Do not launch per-work-unit polish (`/refine-git-en`).** Polish runs only once on the integration branch in S-2-0.
   Running it per work unit would (a) detect and fix the same findings separately as many times as there are work units, which is entirely wasted, and

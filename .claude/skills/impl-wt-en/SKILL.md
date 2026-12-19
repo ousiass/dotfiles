@@ -20,6 +20,7 @@ user-invocable: true
 - **Issue URL** (e.g., `/impl-wt-en https://github.com/owner/repo/issues/123`): Same as above
 - **Text** (e.g., `/impl-wt-en Add user authentication`): Use text as requirements
 - **No arguments**: Interview the user for requirements
+- **`--base <branch>`** (e.g., `/impl-wt-en #123 --base main`): Base branch (the PR merge target, and the worktree fork point `origin/<branch>`). If omitted, the branch at skill start (Phase 1 step 4)
 
 ## Forbidden Actions (Critical)
 
@@ -65,11 +66,15 @@ jq -nc --arg parent "<parent issue#>" --arg type "<bug|feat|chore|refactor|docs>
    - Read the profile's `spec_paths`. Also read any documents linked in the Issue body
    - Cross-reference spec contents with requirements and use as implementation input
    - If no spec found, proceed as-is
-4. Record the current branch as the base branch (PR merge target)
-   - Run `git branch --show-current` and display to user: "Base branch: <branch-name>"
+4. Settle and record the base branch (PR merge target)
+   - If `--base <branch>` is given, use it. Otherwise use the result of `git branch --show-current` (the branch at skill start). If it is empty (e.g. detached HEAD), do not guess; ask the user
+   - After `git fetch origin`, confirm `origin/<base>` exists. If it does not, stop and report (do not substitute another branch)
+   - Display to user: "Base branch: <branch-name> (origin/<branch-name> = <short SHA>)"
    - Retain this name until PR creation in Phase 3
 5. Determine the working branch name (see `references/branch-naming.md`)
 6. **Create git worktree** (see `references/worktree-setup.md`)
+   - **State the fork point explicitly as `origin/<base>`: `git worktree add --no-track -b <working-branch> <path> origin/<base>`** (right after `git fetch origin`. Never fork from the local `<base>` or HEAD. If `git fetch origin` fails, stop instead of proceeding from a stale point)
+   - When reusing a worktree/branch left over from a previous attempt, check the difference against the latest `origin/<base>` and, if it is behind, bring it in with `git merge --signoff --no-ff origin/<base>` before using it (see the section "前回の残存 worktree／ブランチを再利用するとき" in `references/worktree-setup.md`)
 7. **Build the context pack** (spec: `references/context-pack.md` in `impl`)
    - **Inside the worktree directory**, and **without spawning a subagent**, gather "similar implementations / conventions of this layer / files to touch / how tests are written" with Grep / Glob / Read, under fixed headings and within 60 lines
    - Embed this pack in every 2-1 / 2-2 / 2-3 prompt
@@ -149,8 +154,8 @@ jq -nc --arg parent "<parent issue#>" --arg type "<bug|feat|chore|refactor|docs>
 3. **Bulk-file out-of-scope findings**: If `.sweep/spinoff-draft.jsonl` exists and is non-empty, call `/spinoff-issue-en --batch .sweep/spinoff-draft.jsonl` **exactly once** to file them all, then delete the draft. Also explicitly verify and declare that no finding is missing from the draft (append it first, then file). Writing "discovered but not filed" in the PR body or final report is forbidden.
 4. **Run `git push -u origin <working-branch>` inside the worktree directory**
 5. Create PR with `gh pr create --base <base-branch>`
-   - **Use the base branch recorded in Phase 1. Never fall back to `main` or `master`.**
-   - If unclear, check fork point with `git log --oneline --graph HEAD...main`
+   - **Use the base branch settled in Phase 1. Never fall back to `main` or `master`.**
+   - If unclear, do not guess; ask the user
    - With Issue: Include Issue number in title, then link via `gh pr edit <PR#> --add-issue <Issue URL>` after creation (do not use Closes keyword)
    - PR body: Change summary + manual checklist (see `templates/pr-checklist.md`)
 6. Report implementation summary and **worktree path** to user

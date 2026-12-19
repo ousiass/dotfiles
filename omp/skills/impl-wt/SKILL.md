@@ -17,6 +17,7 @@ description: git worktree で隔離した環境で実装サイクルを回し、
 - **Issue URL** (例: `/impl-wt https://github.com/owner/repo/issues/123`): 同上
 - **テキスト** (例: `/impl-wt ユーザー認証機能を追加`): テキストを要件として扱う
 - **引数なし**: ユーザーに要件をヒアリング
+- **`--base <branch>`** (例: `/impl-wt #123 --base main`): ベースブランチ（PR のマージ先で、worktree の分岐元 `origin/<branch>`）。省略時はスキル開始時のブランチ（フェーズ1 手順4）
 
 ## 禁止行動（最重要）
 
@@ -62,11 +63,15 @@ jq -nc --arg parent "<親Issue番号>" --arg type "<bug|feat|chore|refactor|docs
    - プロファイルの `spec_paths` を読む。Issue 本文にリンクされたドキュメントがあれば併せて読む
    - 見つかった仕様書の内容を要件と照合し、実装の入力とする
    - 仕様書が見つからない場合はそのまま進める
-4. 現在のブランチをベースブランチとして記録する（PR のマージ先）
-   - `git branch --show-current` を実行し、結果をユーザーに「ベースブランチ: <ブランチ名>」と明示的に表示する
+4. ベースブランチを確定して記録する（PR のマージ先）
+   - `--base <branch>` があればそれを使う。無ければ `git branch --show-current` の結果（スキル開始時のブランチ）を使う。detached HEAD などで空のときは、推測せずユーザーに確認する
+   - `git fetch origin` のあと、`origin/<ベース>` があることを確かめる。無ければ止めて報告する（別のブランチに読み替えない）
+   - 結果をユーザーに「ベースブランチ: <ブランチ名>（origin/<ブランチ名> = <短い SHA>）」と明示的に表示する
    - このブランチ名をフェーズ3のPR作成時まで保持する
 5. 作業ブランチ名を決定する（命名規則は `references/branch-naming.md` を参照）
 6. **git worktree を作成する**（手順は `references/worktree-setup.md` を参照）
+   - **`git worktree add --no-track -b <作業ブランチ> <パス> origin/<ベース>` と、起点を `origin/<ベース>` で明示する**（`git fetch origin` の直後。ローカルの `<ベース>` や HEAD から切らない。`git fetch origin` が失敗したら、古い起点のまま進めず止める）
+   - 前回の残存 worktree／ブランチを再利用するときは、最新の `origin/<ベース>` との差分を確認し、遅れていれば `git merge --signoff --no-ff origin/<ベース>` で取り込んでから使う（`references/worktree-setup.md` の「前回の残存 worktree／ブランチを再利用するとき」）
 7. **コンテキストパックを作成する**（仕様は `impl` の `references/context-pack.md`）
    - **worktree ディレクトリ内で**、**サブエージェントは立てずに** Grep / Glob / Read で「類似実装 / この層の規約 / 触るファイル / テストの作法」を集め、見出し固定・60 行以内にまとめる
    - このパックはフェーズ2 の 2-1 / 2-2 / 2-3 すべてのプロンプトに埋め込む
@@ -146,8 +151,8 @@ jq -nc --arg parent "<親Issue番号>" --arg type "<bug|feat|chore|refactor|docs
 3. **スコープ外発見の一括 issue 化**: `.sweep/spinoff-draft.jsonl` が存在し空でなければ `/spinoff-issue --batch .sweep/spinoff-draft.jsonl` を **1 回だけ** 呼んで一括起票し、完了後に draft を削除する。加えて draft に未記載の発見が残っていないかを明示的に確認・宣言する（残っていれば append してから起票する）。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
 4. **worktree ディレクトリ内で** `git push -u origin <作業ブランチ>` を実行
 5. `gh pr create --base <ベースブランチ>` でPRを作成
-   - **ベースブランチはフェーズ1で記録した開始時のブランチを指定する。`main` や `master` にフォールバックしないこと。**
-   - 不明な場合は `git log --oneline --graph HEAD...main` 等で分岐元を確認する
+   - **ベースブランチはフェーズ1で確定したブランチを指定する。`main` や `master` にフォールバックしないこと。**
+   - 不明な場合は推測せず、ユーザーに確認する
    - Issue 指定時: タイトルに Issue 番号を含め、PR作成後に `gh pr edit <PR番号> --add-issue <Issue URL>` でリンクする（Closes は使わない）
    - PR本文: 変更サマリー + 手動チェックリスト（`templates/pr-checklist.md` を参照）
 6. 実装サマリーと **worktree パス** をユーザーに報告する
