@@ -152,7 +152,7 @@ jq -nc --arg parent "<親Issue番号>" --arg type "<bug|feat|chore|refactor|docs
 4. **worktree ディレクトリ内で** `git push -u origin <作業ブランチ>` を実行
 5. `gh pr create --base <ベースブランチ>` でPRを作成
    - **ベースブランチはフェーズ1で確定したブランチを指定する。`main` や `master` にフォールバックしないこと。**
-   - 不明な場合は `git log --oneline --graph HEAD...main` 等で分岐元を確認する
+   - 不明な場合は推測せず、ユーザーに確認する
    - Issue 指定時: タイトルに Issue 番号を含め、PR作成後に `gh pr edit <PR番号> --add-issue <Issue URL>` でリンクする（Closes は使わない）
    - PR本文: 変更サマリー + 手動チェックリスト（`templates/pr-checklist.md` を参照）
 6. 実装サマリーと **worktree パス** をユーザーに報告する

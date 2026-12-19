@@ -54,7 +54,7 @@ git push -u origin "$int_branch"
 ### 起動時（agent プロンプトの差分）
 
 - worktree の分岐元は **ベースブランチではなく `$int_branch`**:
-  `git worktree add <path> -b <work_branch> "$int_branch"`
+  `git worktree add <path> -b <work_branch> "$int_branch"`。`issue-sweep` の 2-2 手順1 にある `origin/<base_branch>` の fetch・起点・再利用時の差分確認と取り込み（`git fetch` 失敗での打ち切りを含む）は、**丸ごと `$int_branch`（ローカルの統合ブランチ）に差し替える**。ベースブランチからは切らず、`origin/<base_branch>` を取り込まない（ベースの取り込みは S-2 の仕事）
 - **PR を作らせない。** `gh pr create` を禁止し、`--no-pr` を付けたサブスキル（`/impl #<n> --auto --no-pr` 等）で commit + push までにする
 - **作業単位ごとの研磨（`/refine-git`）は起動させない。** 研磨は S-2-0 で統合ブランチにまとめて 1 回だけ回す。
   作業単位ごとに回すと、(a) 同じ指摘が作業単位の数だけ別々に検出・修正されて丸ごと無駄になり、

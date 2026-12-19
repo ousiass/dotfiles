@@ -155,7 +155,7 @@ jq -nc --arg parent "<parent issue#>" --arg type "<bug|feat|chore|refactor|docs>
 4. **Run `git push -u origin <working-branch>` inside the worktree directory**
 5. Create PR with `gh pr create --base <base-branch>`
    - **Use the base branch settled in Phase 1. Never fall back to `main` or `master`.**
-   - If unclear, check fork point with `git log --oneline --graph HEAD...main`
+   - If unclear, do not guess; ask the user
    - With Issue: Include Issue number in title, then link via `gh pr edit <PR#> --add-issue <Issue URL>` after creation (do not use Closes keyword)
    - PR body: Change summary + manual checklist (see `templates/pr-checklist.md`)
 6. Report implementation summary and **worktree path** to user
