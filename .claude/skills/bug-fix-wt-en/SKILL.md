@@ -19,6 +19,7 @@ user-invocable: true
 - **Issue URL** (e.g., `/bug-fix-wt-en https://github.com/owner/repo/issues/42`): Same as above
 - **Text** (e.g., `/bug-fix-wt-en 500 error on login`): Use text as bug report
 - **No arguments**: Interview the user about symptoms
+- **`--base <branch>`** (e.g., `/bug-fix-wt-en #42 --base main`): Base branch (the PR merge target, and the worktree fork point `origin/<branch>`). If omitted, follow step 3
 
 ## Phase 1: Bug Report Organization and Worktree Creation
 
@@ -34,14 +35,17 @@ user-invocable: true
    - **Reproduction steps**: How to reproduce
    - **Environment**: Browser, OS, environment (production/staging/local)
    - **Frequency**: Always / sometimes / under specific conditions
-3. Record the current branch as the base branch (PR merge target)
-   - Run `git branch --show-current` and display to user: "Base branch: <branch-name>"
-   - Retain this name until PR creation in Phase 4
-   - If there is no cwd (not given, nonexistent, not under git), there is no current branch. Use the base named in the request; if none, ask with `AskUserQuestion`. Never guess
+3. Settle the base branch (PR merge target)
+   - If `--base <branch>` is given, use it. **Never take it from `git branch --show-current`** (the HEAD at launch may be a working branch or a stale one, which causes a wrong merge target and a stale fork point)
+   - If `--base` is absent, use the base named in the request. If neither exists, ask with `AskUserQuestion`. Never guess
+   - After `git fetch origin`, confirm `origin/<base>` exists. If it does not, stop and report (do not substitute another branch)
+   - Display to user: "Base branch: <branch-name> (origin/<branch-name> = <short SHA>)" and retain it until PR creation in Phase 4
 4. Determine the working branch name
    - Issue: `fix/#<issue-number>` (e.g., `fix/#42`)
    - Text / no arguments: `fix/<bug-summary>` (e.g., `fix/login-500-error`)
 5. **Create git worktree** (see `references/worktree-setup.md`. If cwd is missing or is the repository root, at the very start of the work run `git fetch origin`, then `git worktree add --no-track -b <working-branch> /mnt/nvme/<org>/.wt/<name> origin/<base>` and work there)
+   - **The fork point is always `origin/<base>` right after the fetch.** Never fork from the local `<base>` or HEAD. If `git fetch origin` fails, stop instead of proceeding from a stale point
+   - When reusing a worktree/branch left over from a previous attempt, check the difference against the latest `origin/<base>` and, if it is behind, bring it in with `git merge --signoff --no-ff origin/<base>` before using it (see the section "前回の残存 worktree／ブランチを再利用するとき" in `references/worktree-setup.md`)
 6. Create tasks with TaskCreate
 
 ## Phase 2: Root Cause Investigation
@@ -81,8 +85,8 @@ user-invocable: true
 
 1. **Run `git push -u origin HEAD:refs/heads/<working-branch>` inside the worktree directory** (always give the destination explicitly; never a bare `git push`)
 2. Create PR with `gh pr create --base <base-branch>`
-   - **Use the base branch recorded in Phase 1. Never fall back to `main` or `master`.**
-   - If unclear, check fork point with `git log --oneline --graph HEAD...main`
+   - **Use the base branch settled in Phase 1. Never fall back to `main` or `master`.**
+   - If unclear, do not guess; ask the user
    - With Issue: Include Issue number in title, then link via `gh pr edit <PR#> --add-issue <Issue URL>` after creation (do not use Closes keyword)
    - PR body: Bug symptoms, cause, fix summary + manual checklist (see `templates/pr-checklist.md`)
 3. Report fix summary and **worktree path** to user

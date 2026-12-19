@@ -28,7 +28,7 @@ git worktree prune
 当たった、あるいは agent がクラッシュした場合、**進捗（コミット済み or 未コミットの変更）がある
 worktree は 2-6 が意図的に削除しない**。同じバッチが `attempts < 2` でリトライされるときは、
 2-2 手順1 が `git worktree list` から同じ worktree を見つけて自動的に再利用し、
-`git log <base>..HEAD` / `git status` で完了済み Issue を確認してから続きに着手する。
+`git log origin/<base>..HEAD` / `git status` で完了済み Issue を確認し、最新の `origin/<base>` との差分（遅れていれば `git merge --signoff --no-ff origin/<base>` で取り込む）も確認してから続きに着手する。
 **手動で何もする必要はない。**
 
 `attempts >= 2` で諦めた場合や、sweep セッションそのものを中断した場合は worktree がそのまま残る。
@@ -37,9 +37,12 @@ worktree は 2-6 が意図的に削除しない**。同じバッチが `attempts
 ```bash
 cd <worktree のパス>   # 諦めたバッチの Issue コメント、または 3-1 レポートの
                         # 「Preserved worktrees」セクションに記載されている
-git log <base_branch>..HEAD --oneline   # どこまで進んでいたか確認
-git status                              # 未コミットの変更を確認
+git fetch origin
+git log origin/<base_branch>..HEAD --oneline                      # どこまで進んでいたか確認
+git status                                                        # 未コミットの変更を確認
+git rev-list --left-right --count origin/<base_branch>...HEAD     # 左が 1 以上なら base が進んでいる
 ```
+左が 1 以上なら、続きを実装する前に `git merge --signoff --no-ff origin/<base_branch>` で最新の base を取り込む（rebase・force push はしない。機械的に解けないコンフリクトは `git merge --abort` して手動で判断する）。
 中身を活かせるなら手動で `gh pr create` するか、続きを実装してから `/refine-git` にかける。
 不要なら `git worktree remove --force <path>` で消す。
 
