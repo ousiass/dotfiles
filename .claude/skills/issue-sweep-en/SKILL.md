@@ -108,7 +108,7 @@ The differences from normal mode are only the places below. Everything else stay
 | state.json at 1-6 | Add `mode` / `base_branch` / `int_branch` / `pr_number` / `integrated_count` (S-0-3) |
 | PR list fetch at 2-0 | Not needed (no PRs in flight). Only heartbeat and base refresh |
 | Idempotency check at 2-1 | Decide by **presence of local branch `<work_branch>`**, not PR. If already integrated (`git merge-base --is-ancestor` true), delete the queue line and go next |
-| Agent prompt at 2-2 | Worktree branches from `$int_branch`; **forbid** `gh pr create` and **`/refine-git-en` in step 4** (polish happens once on the integration branch in S-2-0); read the merge gate in step 5 as "tests and lint pass"; reply JSON uses `work_branch` instead of `pr_number` (S-1) |
+| Agent prompt at 2-2 | Worktree branches from `$int_branch` (the fork point, the lag check and merge when reusing a leftover worktree/branch, and the stop on a failed `git fetch` are read against `$int_branch`, not `origin/<base_branch>`); **forbid** `gh pr create` and **`/refine-git-en` in step 4** (polish happens once on the integration branch in S-2-0); read the merge gate in step 5 as "tests and lint pass"; reply JSON uses `work_branch` instead of `pr_number` (S-1) |
 | Judgment table at 2-3 | Not PR state observation but **agent reply → integration merge**. On conflict: one rebase agent, then give up (S-1) |
 | Issue close at 2-4 | Do not close. **The final PR is not merged by the sweep, so Issues are not closed either**. S-3 just lists them as "Issues to close after merge" |
 | Completion report at 3-1 | Run S-2 → S-3 before writing the report. The Summary must include mode, base, integration branch, PR URL (**still open**) |
@@ -329,9 +329,9 @@ gh pr list --search "head:sweep/" --state all --limit 100 \
 
 **When `BASE_REFRESH=failed` (do not launch from a stale fork point by swallowing the failure):**
 
-- **multi-pr**: **skip the new launches of 2-1 for this round** (cutting a worktree from a stale `origin/$base_branch` surfaces the conflicts and duplicate fixes for the part the base has moved only at PR time). Keep observing in-flight (2-3 onward) and waiting (2-8). Emit `sweep_notify "Base refresh failed" "cannot fetch origin/$base_branch (${n} consecutive rounds)" ":warning:"` once
-- **single-pr**: the fork point is `$int_branch`, so do not stop launching. Only leave a warning (S-2 runs `git fetch origin` again before the final PR)
-- **5 consecutive failed rounds** (`$SWEEP_DIR/base-refresh-failures` is 5 or more): keep launches stopped, wait for in-flight to reach 0, then go to Phase 3 (the queue remains, so `termination_reason` is `manual_intervention`). Write "base refresh kept failing (cause: stderr)" under Failures in the report
+- **multi-pr**: **skip the new launches of 2-1 for this round** (cutting a worktree from a stale `origin/$base_branch` surfaces the conflicts and duplicate fixes for the part the base has moved only at PR time). Keep observing in-flight (2-3 onward) and waiting (2-8). Emit `sweep_notify "Base refresh failed" "cannot fetch origin/$base_branch ($(cat "$SWEEP_DIR/base-refresh-failures") consecutive rounds)" ":warning:"` once
+- **single-pr**: the fork point is `$int_branch`, so do not stop launching and do not give up. Only leave a warning (S-2 runs `git fetch origin` again before the final PR)
+- **multi-pr, 5 consecutive failed rounds** (`$SWEEP_DIR/base-refresh-failures` is 5 or more): keep launches stopped, wait for in-flight to reach 0, then go to Phase 3 (the queue remains, so `termination_reason` is `manual_intervention`). Write "base refresh kept failing (cause: stderr)" under Failures in the report
 
 When `BASE_REFRESH=ok`, the `origin/$base_branch` SHA printed here is the fork point of the batches launched in this round. The Stop Hook blocks stopping while queue lines remain, so it keeps flowing without stopping midway.
 

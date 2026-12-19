@@ -106,7 +106,7 @@ sweep 系スキル共通の進行状態ファイル。停止ガードは `phase 
 | 1-6 の state.json | `mode` / `base_branch` / `int_branch` / `pr_number` / `integrated_count` を追加（S-0-3） |
 | 2-0 の PR 一覧取得 | 不要（in-flight に PR が居ない）。heartbeat と base 最新化のみ行う |
 | 2-1 の冪等性チェック | PR ではなく **ローカルブランチ `<work_branch>` の有無**で判定する。統合済み（`git merge-base --is-ancestor` が真）ならキュー行を削除して次へ |
-| 2-2 の agent プロンプト | worktree の分岐元を `$int_branch` に、`gh pr create` と**手順4 の `/refine-git` を禁止**（研磨は S-2-0 で統合ブランチにまとめて 1 回）、手順5 のマージゲートは「テストと lint が通ること」に読み替え、返答 JSON は `pr_number` の代わりに `work_branch`（S-1） |
+| 2-2 の agent プロンプト | worktree の分岐元を `$int_branch` に（起点・残存 worktree／ブランチ再利用時の遅れの確認と取り込み・`git fetch` 失敗での打ち切りは、`origin/<base_branch>` ではなく `$int_branch` に読み替える）、`gh pr create` と**手順4 の `/refine-git` を禁止**（研磨は S-2-0 で統合ブランチにまとめて 1 回）、手順5 のマージゲートは「テストと lint が通ること」に読み替え、返答 JSON は `pr_number` の代わりに `work_branch`（S-1） |
 | 2-3 の判定表 | PR 状態の観測ではなく **agent 返答 → 統合 merge**。競合時は rebase agent 1 回 → 諦め（S-1） |
 | 2-4 の Issue close | close しない。**最終 PR は sweep がマージしないので Issue も閉じない**。S-3 で「マージ後に close する Issue」として列挙するだけ |
 | 3-1 の完了報告 | S-2 → S-3 を実行してからレポートを書く。Summary にモード・ベース・統合ブランチ・PR URL（**open のまま**）を必ず入れる |
@@ -402,9 +402,9 @@ gh pr list --search "head:sweep/" --state all --limit 100 \
 
 **`BASE_REFRESH=failed` のときの扱い（失敗を握りつぶして古い起点で起動しない）:**
 
-- **multi-pr**: このラウンドは **2-1 の新規起動を見送る**（古い `origin/$base_branch` から worktree を切ると、ベースが進んだぶんのコンフリクトや重複修正が PR の段階で出る）。2-3 以降の in-flight の観測と、2-8 の待機は続ける。`sweep_notify "Base refresh failed" "origin/$base_branch を取得できない（連続 ${n} ラウンド）" ":warning:"` を 1 回出す
-- **single-pr**: 分岐元は `$int_branch` なので起動は止めない。警告だけ残す（最終 PR の前に S-2 が改めて `git fetch origin` する）
-- **連続 5 ラウンド失敗**（`$SWEEP_DIR/base-refresh-failures` が 5 以上）: 新規起動を止めたまま in-flight が 0 になるのを待ち、フェーズ3 へ進む（キューが残るので `termination_reason` は `manual_intervention`）。レポートの Failures に「base の最新化に失敗し続けた（原因: 標準エラー）」を書く
+- **multi-pr**: このラウンドは **2-1 の新規起動を見送る**（古い `origin/$base_branch` から worktree を切ると、ベースが進んだぶんのコンフリクトや重複修正が PR の段階で出る）。2-3 以降の in-flight の観測と、2-8 の待機は続ける。`sweep_notify "Base refresh failed" "origin/$base_branch を取得できない（連続 $(cat "$SWEEP_DIR/base-refresh-failures") ラウンド）" ":warning:"` を 1 回出す
+- **single-pr**: 分岐元は `$int_branch` なので起動は止めず、打ち切りもしない。警告だけ残す（最終 PR の前に S-2 が改めて `git fetch origin` する）
+- **multi-pr で連続 5 ラウンド失敗**（`$SWEEP_DIR/base-refresh-failures` が 5 以上）: 新規起動を止めたまま in-flight が 0 になるのを待ち、フェーズ3 へ進む（キューが残るので `termination_reason` は `manual_intervention`）。レポートの Failures に「base の最新化に失敗し続けた（原因: 標準エラー）」を書く
 
 `BASE_REFRESH=ok` なら、ここで出た `origin/$base_branch` の SHA が、このラウンドで起動するバッチの分岐元になる。停止ガードがキューに残行がある限り停止をブロックするので途中で止まらず流し続ける。
 
@@ -483,9 +483,7 @@ Issue #<a>[, #<b>, #<c>] を **1 つの worktree にまとめて** 処理して�
 
    **再利用した場合（worktree でも、ブランチだけ残っていた場合でも）**: 続きに着手する前に、
    **最新の `origin/<base_branch>` との差分を確認する**:
-   ```
-   git rev-list --left-right --count "origin/<base_branch>...HEAD"   # 左: base だけにある（遅れ）、右: このブランチだけにある
-   ```
+       git rev-list --left-right --count "origin/<base_branch>...HEAD"   # 左: base だけにある（遅れ）、右: このブランチだけにある
    - 左が 0: そのまま続ける
    - 左が 1 以上: `git status --porcelain` が空であることを確かめ（未コミットの変更があれば、下の段落のとおり先に扱いを決め、活かすならコミットする）、
      そのうえで `git merge --signoff --no-ff origin/<base_branch>` で取り込む（rebase・force push はしない）。

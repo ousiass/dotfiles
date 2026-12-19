@@ -9,7 +9,7 @@
 #   2. bug-fix-wt: `git branch --show-current` ではなく --base を受け取り、origin/<base> から worktree を切る。
 #   3. impl-wt: `git worktree add` の起点を origin/<base> で明示する。
 #   4. 残存 worktree／ブランチを再利用するときに origin/<base> との差分を確認する手順がある。
-#   5. pr-flow: 最新のベースの取り込み（git merge --signoff --no-ff origin/<baseRefName>）と、止める基準がある。
+#   5. pr-flow: 最新のベースの取り込み（git merge --signoff --no-ff … origin/<baseRefName>）と、止める基準がある。
 #
 # -en 版の references/ は ~/.claude/skills への絶対パスの symlink で、CI には無いので見ない。
 set -uo pipefail
@@ -115,7 +115,7 @@ done
 
 for v in omp/skills .claude/skills .codex/skills; do
     f="$v/pr-flow/SKILL.md"
-    has "$f" 'git merge --signoff --no-ff origin/<baseRefName>'
+    has "$f" 'git merge --signoff --no-ff -m "update: origin/<baseRefName> を取り込む" origin/<baseRefName>'
     has "$f" '#### B. 最新のベースを取り込む'
     has "$f" '| 機械的に解ける |'
     has "$f" '| 止まる（仕様判断・設計判断が要る） |'
