@@ -108,7 +108,7 @@ The differences from normal mode are only the places below. Everything else stay
 | state.json at 1-6 | Add `mode` / `base_branch` / `int_branch` / `pr_number` / `integrated_count` (S-0-3) |
 | PR list fetch at 2-0 | Not needed (no PRs in flight). Only heartbeat and base refresh |
 | Idempotency check at 2-1 | Decide by **presence of local branch `<work_branch>`**, not PR. If already integrated (`git merge-base --is-ancestor` true), delete the queue line and go next |
-| Agent prompt at 2-2 | Worktree branches from `$int_branch`; **forbid** `gh pr create` and **`/refine-git-en` in step 4** (polish happens once on the integration branch in S-2-0); read the merge gate in step 5 as "tests and lint pass"; reply JSON uses `work_branch` instead of `pr_number` (S-1) |
+| Agent prompt at 2-2 | Worktree branches from `$int_branch` (the fork point, the lag check and merge when reusing a leftover worktree/branch, and the stop on a failed `git fetch` are read against `$int_branch`, not `origin/<base_branch>`); **forbid** `gh pr create` and **`/refine-git-en` in step 4** (polish happens once on the integration branch in S-2-0); read the merge gate in step 5 as "tests and lint pass"; reply JSON uses `work_branch` instead of `pr_number` (S-1) |
 | Judgment table at 2-3 | Not PR state observation but **agent reply → integration merge**. On conflict: one rebase agent, then give up (S-1) |
 | Issue close at 2-4 | Do not close. **The final PR is not merged by the sweep, so Issues are not closed either**. S-3 just lists them as "Issues to close after merge" |
 | Completion report at 3-1 | Run S-2 → S-3 before writing the report. The Summary must include mode, base, integration branch, PR URL (**still open**) |
@@ -290,8 +290,25 @@ Repeat the following once each, top to bottom, until in-flight is 0 and the queu
 ```bash
 source "$SWEEP_DIR/prelude.sh"
 echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"
-git fetch origin "$base_branch" 2>/dev/null || true
-git pull --ff-only origin "$base_branch" 2>/dev/null || true
+
+# Refresh base: never swallow a failure. Retry up to 3 times for transient failures; if it still cannot be
+# fetched, leave the failure in the output and keep the count of consecutive failures in a file (variables
+# do not survive across Bash calls).
+# Fetch only `origin/$base_branch`. Worktrees are cut from it, so the local `$base_branch` is not advanced
+# (no `git pull --ff-only`: it would move the owner's checkout, and in single-pr the integration branch).
+base_refresh=failed
+for attempt in 1 2 3; do
+  if git fetch origin "+refs/heads/$base_branch:refs/remotes/origin/$base_branch"; then base_refresh=ok; break; fi
+  [[ "$attempt" -lt 3 ]] && sleep 5
+done
+if [[ "$base_refresh" == ok ]]; then
+  rm -f "$SWEEP_DIR/base-refresh-failures"
+  echo "BASE_REFRESH=ok origin/$base_branch=$(git rev-parse --short "origin/$base_branch")"
+else
+  n=$(( $(cat "$SWEEP_DIR/base-refresh-failures" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$SWEEP_DIR/base-refresh-failures"
+  echo "BASE_REFRESH=failed consecutive_rounds=$n" >&2
+fi
 
 # Get the PR info used in this round with **just one call**.
 # Both the idempotency check (2-1) and the state judgment (2-3) use this result.
@@ -310,7 +327,13 @@ gh pr list --search "head:sweep/" --state all --limit 100 \
     }]'
 ```
 
-If a fast-forward is not possible, only warn and continue. The Stop Hook blocks stopping while queue lines remain, so it keeps flowing without stopping midway.
+**When `BASE_REFRESH=failed` (do not launch from a stale fork point by swallowing the failure):**
+
+- **multi-pr**: **skip the new launches of 2-1 for this round** (cutting a worktree from a stale `origin/$base_branch` surfaces the conflicts and duplicate fixes for the part the base has moved only at PR time). Keep observing in-flight (2-3 onward) and waiting (2-8). Emit `sweep_notify "Base refresh failed" "cannot fetch origin/$base_branch ($(cat "$SWEEP_DIR/base-refresh-failures") consecutive rounds)" ":warning:"` once
+- **single-pr**: the fork point is `$int_branch`, so do not stop launching and do not give up. Only leave a warning (S-2 runs `git fetch origin` again before the final PR)
+- **multi-pr, 5 consecutive failed rounds** (`$SWEEP_DIR/base-refresh-failures` is 5 or more): keep launches stopped, wait for in-flight to reach 0, then go to Phase 3 (the queue remains, so `termination_reason` is `manual_intervention`). Write "base refresh kept failing (cause: stderr)" under Failures in the report
+
+When `BASE_REFRESH=ok`, the `origin/$base_branch` SHA printed here is the fork point of the batches launched in this round. The Stop Hook blocks stopping while queue lines remain, so it keeps flowing without stopping midway.
 
 **Do not run `gh` per PR / per batch.** Previously the idempotency check ran per batch and state observation per PR, so the number of calls per round was proportional to the number in flight. The sweep decides the branch names, so one list fetch resolves everything.
 
@@ -325,6 +348,7 @@ head -n20 "$SWEEP_DIR/queue.txt"   # glance at candidates. 1 line = 1 batch
 Launchability conditions:
 
 - The Issues the batch depends on remain neither in the queue nor in in-flight
+- In multi-pr, 2-0 reported `BASE_REFRESH=ok` (launch nothing in a `failed` round. See 2-0)
 - A `serial_only` batch is launched **only when in-flight is 0** (run alone). Conversely, while a `serial_only` batch is in flight, launch nothing else
 
 **Idempotency check** (look for `branch == "sweep/issues-<a>-<b>"` in the PR list fetched in 2-0; make no additional `gh` call):
@@ -347,8 +371,19 @@ Call the `Agent` tool with:
 Process Issue #<a>[, #<b>, #<c>] **together in one worktree**. Return only JSON to the main thread.
 
 Steps:
-1. Create one worktree (do all subsequent work inside this directory):
-   git worktree add <repo>-sweep-<a> -b sweep/issues-<a>[-<b>-<c>] <base_branch>
+1. Create one worktree (do all subsequent work inside this directory).
+   The fork point is always `origin/<base_branch>` right after the fetch. Never fork from the local `<base_branch>` or HEAD.
+   If the fetch fails, do not proceed from a stale point: return the failure below and exit:
+   git fetch origin "+refs/heads/<base_branch>:refs/remotes/origin/<base_branch>"
+   git worktree add --no-track -b sweep/issues-<a>[-<b>-<c>] <repo>-sweep-<a> origin/<base_branch>
+
+   If a worktree/branch from a previous attempt is left over and creation fails, you may reuse it.
+   **When reusing, check the difference against the latest `origin/<base_branch>` before continuing**:
+   `git rev-list --left-right --count "origin/<base_branch>...HEAD"` (left: only on the base = behind).
+   If the left side is 1 or more, deal with uncommitted changes and then bring the base in with
+   `git merge --signoff --no-ff origin/<base_branch>` (no rebase, no force push). For a conflict that cannot be resolved
+   mechanically (both sides change the same line/function with different meanings, or a spec/design decision is needed),
+   run `git merge --abort` and return a failure
 
    If creation succeeds, **always** verify before starting work:
    cd <repo>-sweep-<a>
@@ -511,7 +546,7 @@ jq --arg b "$batch_line" --argjson n "$attempts" '.[$b] = $n' \
 
 #### 2-8. Wait
 
-Only when this round made no progress (0 merges, 0 new launches) and in-flight remains, run `sleep 60` and then return to 2-0. If there was progress, go to the next round without waiting (if a slot freed up, refill it immediately).
+Only when this round made no progress (0 merges, 0 new launches) and in-flight remains, or when 2-0 reported `BASE_REFRESH=failed` and skipped launching, run `sleep 60` and then return to 2-0 (the latter waits even with in-flight at 0; without waiting it would keep spinning on the failing fetch). If there was progress, go to the next round without waiting (if a slot freed up, refill it immediately).
 
 **Always wait by actually running `sleep 60`. Never end the turn by saying "Waiting."** The Stop Hook pushes back against stopping, so waiting by ending the turn repeats "Waiting." → block → "Waiting." at 2–3 second intervals, consuming one model turn per round trip (measured: 10,000 round trips in one session, 10% of the transcript filled with hook text).
 
@@ -524,6 +559,7 @@ While waiting, the main thread does only `sleep` + `gh` / `jq` and does not "thi
 **Branches**
 
 - **Adopting the current HEAD or `develop` as the base branch by guessing** (the user decides the starting point)
+- **Swallowing the base refresh with `|| true` / cutting a worktree from the local `<base>`** (detect the failure and skip launching. The fork point is always `origin/<base>` right after the fetch. Moving the owner's checkout with `git pull --ff-only` is also forbidden)
 - **Implementing in the main repository without creating a worktree** (the main cause of direct commits to the base branch. If creation fails, give up that batch)
 - **Automatically fixing a state caught by the pre-guard with `git reset` / `git checkout -f` and continuing** (hand it back to a human)
 - Changing the base branch midway

@@ -16,6 +16,7 @@ description: git worktree で隔離した環境で実装サイクルを回し PR
 - **Issue URL** (例: `https://github.com/owner/repo/issues/123`): 同上
 - **テキスト** (例: `ユーザー認証機能を追加`): テキストを要件として扱う
 - **引数なし**: ユーザーに要件をヒアリング
+- **`--base <branch>`** (例: `#123 --base main`): ベースブランチ（PR のマージ先で、worktree の分岐元 `origin/<branch>`）。省略時はスキル開始時のブランチ（フェーズ1 手順3）
 
 ## 禁止行動（最重要）
 
@@ -46,11 +47,15 @@ description: git worktree で隔離した環境で実装サイクルを回し PR
    - Issue 本文にリンクされたドキュメントがあれば読む
    - 見つかった仕様書の内容を要件と照合し、実装の入力とする
    - 仕様書が見つからない場合はそのまま進める
-3. 現在のブランチをベースブランチとして記録する（PR のマージ先）
-   - `git branch --show-current` を実行し、結果をユーザーに「ベースブランチ: <ブランチ名>」と明示的に表示する
+3. ベースブランチを確定して記録する（PR のマージ先）
+   - `--base <branch>` があればそれを使う。無ければ `git branch --show-current` の結果（スキル開始時のブランチ）を使う。detached HEAD などで空のときは、推測せずユーザーに確認する
+   - `git fetch origin` のあと、`origin/<ベース>` があることを確かめる。無ければ止めて報告する（別のブランチに読み替えない）
+   - 結果をユーザーに「ベースブランチ: <ブランチ名>（origin/<ブランチ名> = <短い SHA>）」と明示的に表示する
    - このブランチ名をフェーズ3のPR作成時まで保持する
 4. 作業ブランチ名を決定する（命名規則は `references/branch-naming.md` を参照）
 5. **git worktree を作成する**（手順は `references/worktree-setup.md` を参照）
+   - **`git worktree add --no-track -b <作業ブランチ> <パス> origin/<ベース>` と、起点を `origin/<ベース>` で明示する**（`git fetch origin` の直後。ローカルの `<ベース>` や HEAD から切らない。`git fetch origin` が失敗したら、古い起点のまま進めず止める）
+   - 前回の残存 worktree／ブランチを再利用するときは、最新の `origin/<ベース>` との差分を確認し、遅れていれば `git merge --signoff --no-ff origin/<ベース>` で取り込んでから使う（`references/worktree-setup.md` の「前回の残存 worktree／ブランチを再利用するとき」）
 6. 要件を「独立して実装・テストできる単位」に分割
 7. 依存関係を整理し実装順を決定
 8. タスクを作成して進捗を管理する
@@ -106,8 +111,8 @@ description: git worktree で隔離した環境で実装サイクルを回し PR
 3. **スコープ外発見のセルフチェック**: 実装中に発見したスコープ外の事項で未 issue 化のものが残っていないかを明示的に確認・宣言する。残っていればこの時点で `spinoff-issue` スキルを呼んで issue 化してから次に進む。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
 4. **worktree ディレクトリ内で** `git push -u origin <作業ブランチ>` を実行
 5. `gh pr create --base <ベースブランチ>` でPRを作成
-   - **ベースブランチはフェーズ1で記録した開始時のブランチを指定する。`main` や `master` にフォールバックしないこと。**
-   - 不明な場合は `git log --oneline --graph HEAD...main` 等で分岐元を確認する
+   - **ベースブランチはフェーズ1で確定したブランチを指定する。`main` や `master` にフォールバックしないこと。**
+   - 不明な場合は推測せず、ユーザーに確認する
    - Issue 指定時: タイトルに Issue 番号を含め、PR作成後に `gh pr edit <PR番号> --add-issue <Issue URL>` でリンクする（Closes は使わない）
    - PR本文: 変更サマリー + 手動チェックリスト（`templates/pr-checklist.md` を参照）
 6. 実装サマリーと **worktree パス** をユーザーに報告する

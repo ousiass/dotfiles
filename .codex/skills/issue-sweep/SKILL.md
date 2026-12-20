@@ -149,12 +149,27 @@ fi
 # (1) lock の heartbeat 更新
 echo "$PPID:$(date +%s)" > .sweep/lock
 
-# (2) ベースブランチを最新化（直前のマージ分を取り込む）
-git fetch origin "$base_branch" 2>/dev/null || true
-git pull --ff-only origin "$base_branch" 2>/dev/null || true
+# (2) ベースブランチを最新化（直前のマージ分を取り込む）。失敗を握りつぶさない。
+#     一時的な失敗に備えて 3 回まで取り直し、それでも取れなければ失敗を出力に残す。
+#     取るのは origin/$base_branch だけ（`git pull --ff-only` でオーナーの checkout を動かさない）
+base_refresh=failed
+for attempt in 1 2 3; do
+  if git fetch origin "+refs/heads/$base_branch:refs/remotes/origin/$base_branch"; then base_refresh=ok; break; fi
+  [[ "$attempt" -lt 3 ]] && sleep 5
+done
+if [[ "$base_refresh" == ok ]]; then
+  rm -f .sweep/base-refresh-failures
+  echo "BASE_REFRESH=ok origin/$base_branch=$(git rev-parse --short "origin/$base_branch")"
+else
+  n=$(( $(cat .sweep/base-refresh-failures 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > .sweep/base-refresh-failures
+  echo "BASE_REFRESH=failed consecutive_iterations=$n" >&2
+fi
 ```
 
-これにより、各 Issue の worktree は**直前にマージされた変更を含む base から作られる**。同一 sweep 内で `develop` が次々進んでも、各 Issue は常に最新 base 上で実装される。fast-forward できない場合（local に余分なコミットがある等）は警告だけ出して続行する。
+これにより、各 Issue の worktree は**直前にマージされた変更を含む `origin/<base>` から作られる**（`impl-wt` / `bug-fix-wt` に `--base <base_branch>` を渡し、スキルが `git fetch origin` のあと `origin/<base>` から worktree を切る）。同一 sweep 内で `develop` が次々進んでも、各 Issue は常に最新 base 上で実装される。
+
+**`BASE_REFRESH=failed` のとき**は、古い起点で Issue を起動しない。この反復の新規起動を見送り、`sleep 60` してから次の反復に進む。連続 5 反復失敗したら（`.sweep/base-refresh-failures` が 5 以上）、manual_intervention として打ち切り、完了報告に「base の最新化に失敗し続けた（原因: 標準エラー）」を書く。
 
 Stop Hook がキューに残行がある限り停止をブロックするため途中で止まらず流し続ける。
 
@@ -201,10 +216,11 @@ Issue #<n> を1件、最後まで自律的に処理してください。メイ�
 
 手順:
 1. `gh issue view <n> --json labels` でラベルを取得し、以下のマッピングでスキル選択:
-   - bug → /bug-fix-wt #<n>
+   - bug → /bug-fix-wt #<n> --base <base_branch>
    - design → /design-fix #<n>
-   - それ以外 → /impl-wt #<n>
+   - それ以外 → /impl-wt #<n> --base <base_branch>
 2. 選択したスキルを呼び出し、Plan→Develop→Review→Commit→Push→PR 作成まで完了させる。
+   `--base` は PR のマージ先で、worktree は最新の `origin/<base_branch>` から切られる（ローカルの `<base_branch>` や HEAD から切らせない）。前回の worktree／ブランチが残っていれば、スキルが最新の `origin/<base_branch>` との差分を確認して取り込む。
    各サブスキルの禁止行動（フェーズスキップ・テスト省略・サイレントスキップ・スコープ外発見の未 issue 化）は厳守。
 3. **PR 作成後、続けて `/refine --no-merge` を呼び出し、4 観点（code-review / doc-drift / spec-audit、HALT 検知時は halt-review）で並列レビューして critical/major=0 ∧ minor≤5 まで研磨させる。マージは行わせない（--no-merge）**。refine の最終結果から `refine_status` / `critical_remaining` / `major_remaining` / `minor_remaining` を取得する。
 4. **マージゲート判定**（必須）:

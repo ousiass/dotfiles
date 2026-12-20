@@ -272,6 +272,8 @@ Claude Code 版からの書き換え規則:
 
 sweep 系と `bug-fix-wt` は、cwd が無い・リポジトリのルートのとき、作業の最初に `git fetch origin` → `git worktree add --no-track -b <branch> /mnt/nvme/<org>/.wt/<名前> origin/<base>` で worktree を作り、push は `git push -u origin HEAD:refs/heads/<branch>` と宛先を明示する（`sweep-common/branch-preflight.md` の P-0-3a）。
 
+実装開始前のベースは、どのスキルも `origin/<base>` を起点にそろえてある（#108）。`bug-fix-wt` は `--base <branch>` を受け取り（`git branch --show-current` に頼らない）、`impl-wt` は `--base`（省略時は開始時のブランチ）の `origin/<base>` を `git worktree add --no-track -b … origin/<base>` と明示して切る。`issue-sweep`（multi-pr）のバッチの worktree も最新の `origin/<base>` から切り、ラウンドごとの最新化は `|| true` で握りつぶさず、失敗したラウンドは起動を見送る（ローカルの `<base>` は進めない。連続 5 ラウンド失敗で打ち切る）。残存 worktree／ブランチを再利用するときは、最新の `origin/<base>` との差分を確認し、遅れていれば `git merge --signoff --no-ff origin/<base>` で取り込む（rebase・force push はしない）。`pr-flow` は `--fix` のとき、ベースが遅れている／コンフリクトしている PR に同じ取り込みを行い、機械的に解ける範囲（競合の無いマージ・両側の追記・整形だけの差）は自動で続行、仕様判断・設計判断が要るコンフリクトだけを `判断待ち` で止める。
+
 ## plugins（`~/.omp/plugins/` 管理下。dotfiles には実体もロックファイルも置かない）
 
 `omp plugin install <pkg>` はプラグイン本体を `~/.omp/plugins/node_modules/<name>` に配置し、

@@ -34,7 +34,7 @@ git fetch origin
 git branch -a --list "*<ブランチ名>"
 ```
 
-- **存在する場合:** `git worktree add <パス> <ブランチ名>` で既存ブランチから worktree を作成する。新しいブランチは作成しない
-- **存在しない場合:** `git worktree add -b <ブランチ名> <パス>` で新規ブランチの worktree を作成する
+- **存在する場合（前回の残存ブランチを再利用する）:** `git worktree add <パス> <ブランチ名>` で既存ブランチから worktree を作成する。新しいブランチは作成しない。**そのまま続けず、最新の `origin/<base>` との差分を確認する**（`references/worktree-setup.md` の「前回の残存 worktree／ブランチを再利用するとき」。遅れていれば `git merge --signoff --no-ff origin/<base>` で取り込む）
+- **存在しない場合:** `git worktree add --no-track -b <ブランチ名> <パス> origin/<base>` で新規ブランチの worktree を作成する（起点は `git fetch origin` 直後の `origin/<base>`。ローカルの `<base>` や HEAD から切らない）
 
-ベースブランチはスキル開始時のブランチとする。
+ベースブランチは `--base` で指定されたブランチ、無ければスキル開始時のブランチとする。

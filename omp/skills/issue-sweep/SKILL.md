@@ -106,7 +106,7 @@ sweep 系スキル共通の進行状態ファイル。停止ガードは `phase 
 | 1-6 の state.json | `mode` / `base_branch` / `int_branch` / `pr_number` / `integrated_count` を追加（S-0-3） |
 | 2-0 の PR 一覧取得 | 不要（in-flight に PR が居ない）。heartbeat と base 最新化のみ行う |
 | 2-1 の冪等性チェック | PR ではなく **ローカルブランチ `<work_branch>` の有無**で判定する。統合済み（`git merge-base --is-ancestor` が真）ならキュー行を削除して次へ |
-| 2-2 の agent プロンプト | worktree の分岐元を `$int_branch` に、`gh pr create` と**手順4 の `/refine-git` を禁止**（研磨は S-2-0 で統合ブランチにまとめて 1 回）、手順5 のマージゲートは「テストと lint が通ること」に読み替え、返答 JSON は `pr_number` の代わりに `work_branch`（S-1） |
+| 2-2 の agent プロンプト | worktree の分岐元を `$int_branch` に（起点・残存 worktree／ブランチ再利用時の遅れの確認と取り込み・`git fetch` 失敗での打ち切りは、`origin/<base_branch>` ではなく `$int_branch` に読み替える）、`gh pr create` と**手順4 の `/refine-git` を禁止**（研磨は S-2-0 で統合ブランチにまとめて 1 回）、手順5 のマージゲートは「テストと lint が通ること」に読み替え、返答 JSON は `pr_number` の代わりに `work_branch`（S-1） |
 | 2-3 の判定表 | PR 状態の観測ではなく **agent 返答 → 統合 merge**。競合時は rebase agent 1 回 → 諦め（S-1） |
 | 2-4 の Issue close | close しない。**最終 PR は sweep がマージしないので Issue も閉じない**。S-3 で「マージ後に close する Issue」として列挙するだけ |
 | 3-1 の完了報告 | S-2 → S-3 を実行してからレポートを書く。Summary にモード・ベース・統合ブランチ・PR URL（**open のまま**）を必ず入れる |
@@ -364,8 +364,24 @@ in-flight が 0 かつキューが空になるまで、以下を上から順に 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
 echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"
-git fetch origin "$base_branch" 2>/dev/null || true
-git pull --ff-only origin "$base_branch" 2>/dev/null || true
+
+# base 最新化: 失敗を握りつぶさない。一時的な失敗に備えて 3 回まで取り直し、それでも取れなければ
+# 失敗を出力に残し、連続失敗の回数をファイルに持つ（Bash 呼び出しをまたいで変数は残らない）。
+# 取るのは `origin/$base_branch` だけ。worktree はここから切るので、ローカルの `$base_branch` は進めない
+# （`git pull --ff-only` はしない。オーナーの checkout を動かさず、single-pr では統合ブランチを動かさないため）。
+base_refresh=failed
+for attempt in 1 2 3; do
+  if git fetch origin "+refs/heads/$base_branch:refs/remotes/origin/$base_branch"; then base_refresh=ok; break; fi
+  [[ "$attempt" -lt 3 ]] && sleep 5
+done
+if [[ "$base_refresh" == ok ]]; then
+  rm -f "$SWEEP_DIR/base-refresh-failures"
+  echo "BASE_REFRESH=ok origin/$base_branch=$(git rev-parse --short "origin/$base_branch")"
+else
+  n=$(( $(cat "$SWEEP_DIR/base-refresh-failures" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$SWEEP_DIR/base-refresh-failures"
+  echo "BASE_REFRESH=failed consecutive_rounds=$n" >&2
+fi
 
 # このラウンドで使う PR 情報を **1 コールだけ** で取る。
 # 冪等性チェック（2-1）と状態判定（2-3）の両方がこの結果を使う。
@@ -384,7 +400,13 @@ gh pr list --search "head:sweep/" --state all --limit 100 \
     }]'
 ```
 
-fast-forward できない場合は警告だけ出して続行する。停止ガードがキューに残行がある限り停止をブロックするので途中で止まらず流し続ける。
+**`BASE_REFRESH=failed` のときの扱い（失敗を握りつぶして古い起点で起動しない）:**
+
+- **multi-pr**: このラウンドは **2-1 の新規起動を見送る**（古い `origin/$base_branch` から worktree を切ると、ベースが進んだぶんのコンフリクトや重複修正が PR の段階で出る）。2-3 以降の in-flight の観測と、2-8 の待機は続ける。`sweep_notify "Base refresh failed" "origin/$base_branch を取得できない（連続 $(cat "$SWEEP_DIR/base-refresh-failures") ラウンド）" ":warning:"` を 1 回出す
+- **single-pr**: 分岐元は `$int_branch` なので起動は止めず、打ち切りもしない。警告だけ残す（最終 PR の前に S-2 が改めて `git fetch origin` する）
+- **multi-pr で連続 5 ラウンド失敗**（`$SWEEP_DIR/base-refresh-failures` が 5 以上）: 新規起動を止めたまま in-flight が 0 になるのを待ち、フェーズ3 へ進む（キューが残るので `termination_reason` は `manual_intervention`）。レポートの Failures に「base の最新化に失敗し続けた（原因: 標準エラー）」を書く
+
+`BASE_REFRESH=ok` なら、ここで出た `origin/$base_branch` の SHA が、このラウンドで起動するバッチの分岐元になる。停止ガードがキューに残行がある限り停止をブロックするので途中で止まらず流し続ける。
 
 **PR ごと / バッチごとに `gh` を叩かない。** 以前は冪等性チェックをバッチ単位で、状態観測を PR 単位で叩いていて、ラウンドあたりのコール数が in-flight 本数に比例していた。ブランチ名は sweep が決めているので、1 回の一覧取得で全部引ける。
 
@@ -399,6 +421,7 @@ head -n20 "$SWEEP_DIR/queue.txt"   # 候補を眺める。1 行 = 1 バッチ
 起動可能の条件:
 
 - そのバッチが依存する Issue がキューにも in-flight にも残っていない
+- multi-pr のとき、2-0 が `BASE_REFRESH=ok`（`failed` のラウンドは起動しない。2-0 参照）
 - `serial_only` バッチは **in-flight が 0 のときだけ**起動する（単独で走らせる）。逆に `serial_only` バッチが in-flight にいる間は他を起動しない
 
 **冪等性チェック**（2-0 で取得した PR 一覧から `branch == "sweep/issues-<a>-<b>"` を探す。追加の `gh` 呼び出しはしない）:
@@ -436,13 +459,17 @@ Issue #<a>[, #<b>, #<c>] を **1 つの worktree にまとめて** 処理して�
 1. worktree を用意する（**前回試行が budget切れ等で残した worktree があれば再利用する**。無ければ新規作成する。以降のすべての作業をこのディレクトリ内で行う）:
    wt_path="$(git rev-parse --show-toplevel)-sweep-<a>"
    branch="sweep/issues-<a>[-<b>-<c>]"
+   # 起点は常にフェッチ直後の origin/<base_branch>。ローカルの <base_branch> や HEAD から切らない。
+   # 取得に失敗したら古い起点のまま進めず、下の failure を返して終了する。
+   git fetch origin "+refs/heads/<base_branch>:refs/remotes/origin/<base_branch>" \
+     || { echo '{"issues": [...], "failure": "origin/<base_branch> の取得に失敗"}'; exit 1; }
    if git worktree list --porcelain | grep -qxF "worktree $wt_path"; then
      cd "$wt_path"   # 再利用
    elif git show-ref --verify --quiet "refs/heads/$branch"; then
      git worktree add "$wt_path" "$branch"   # worktree だけ消えてブランチが残っていた場合
      cd "$wt_path"
    else
-     git worktree add "$wt_path" -b "$branch" <base_branch>
+     git worktree add --no-track -b "$branch" "$wt_path" "origin/<base_branch>"
      cd "$wt_path"
    fi
 
@@ -454,7 +481,18 @@ Issue #<a>[, #<b>, #<c>] を **1 つの worktree にまとめて** 処理して�
    {"issues": [...], "failure": "worktree 作成に失敗: <理由>"} を返して即座に終了する。
    最初の `git commit` の前にも同じ確認をもう一度行う。
 
-   **再利用した場合**: `git log <base_branch>..HEAD --oneline` と `git status --porcelain` を見て
+   **再利用した場合（worktree でも、ブランチだけ残っていた場合でも）**: 続きに着手する前に、
+   **最新の `origin/<base_branch>` との差分を確認する**:
+       git rev-list --left-right --count "origin/<base_branch>...HEAD"   # 左: base だけにある（遅れ）、右: このブランチだけにある
+   - 左が 0: そのまま続ける
+   - 左が 1 以上: `git status --porcelain` が空であることを確かめ（未コミットの変更があれば、下の段落のとおり先に扱いを決め、活かすならコミットする）、
+     そのうえで `git merge --signoff --no-ff origin/<base_branch>` で取り込む（rebase・force push はしない）。
+     コンフリクトが機械的に解けない（同じ行・同じ関数を両側が違う意味で変えている、仕様・設計の判断が要る）ときは、
+     `git merge --abort` して `{"issues": [...], "failure": "base の取り込みで判断が要るコンフリクト: <ファイル>", "worktree": "<絶対パス>"}`
+     を返して終了する（worktree は残す）
+   - すでに PR がマージ済みのブランチは再利用しない（2-1 の冪等性チェックが先に拾う）
+
+   そのうえで `git log origin/<base_branch>..HEAD --oneline` と `git status --porcelain` を見て
    どの Issue まで終わっているかを確認してから、続きの Issue だけ着手する（完了済み Issue を
    重複実装しない）。未コミットの変更は内容を確認し、壊れていなければ活かして続行し、
    壊れていれば `git checkout -- .` / `git clean -fd` で破棄してその Issue からやり直す。
@@ -592,7 +630,7 @@ jq --arg status "$final_status" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 - agent が `failure` を返した場合（2-7 から呼ばれる）: **進捗があるかどうかで分岐する**:
   ```bash
   if git -C "$wt_path" rev-parse --git-dir >/dev/null 2>&1 \
-     && [[ -z "$(git -C "$wt_path" log "${base_branch}..HEAD" --oneline 2>/dev/null)" ]] \
+     && [[ -z "$(git -C "$wt_path" log "origin/${base_branch}..HEAD" --oneline 2>/dev/null)" ]] \
      && [[ -z "$(git -C "$wt_path" status --porcelain 2>/dev/null)" ]]; then
     # base から進んでいない = 失っても損は無い → 消す（次回起動時の名前衝突を避ける）
     git worktree remove --force "$wt_path" 2>/dev/null || true
@@ -636,7 +674,7 @@ worktree の掃除は上記 2-6（失敗時分岐）に従う。
 
 #### 2-8. 待機
 
-このラウンドで何も進捗がなく（マージ 0 件・新規起動 0 件）、in-flight が残っている場合のみ `sleep 60` してから 2-0 に戻る。進捗があった場合は待たずに次のラウンドへ進む（スロットが空いたなら即補充したい）。
+このラウンドで何も進捗がなく（マージ 0 件・新規起動 0 件）、in-flight が残っている場合、または 2-0 が `BASE_REFRESH=failed` で起動を見送った場合のみ `sleep 60` してから 2-0 に戻る（後者は in-flight が 0 でも待つ。待たずに回すと取得を空打ちし続ける）。進捗があった場合は待たずに次のラウンドへ進む（スロットが空いたなら即補充したい）。
 
 **待機は必ず `sleep 60` を実行して行う。「待機。」と言ってターンを終えてはならない。** 停止ガードは停止を押し戻すので、ターンを終える待ち方をすると 2〜3 秒間隔で「待機。」→ ブロック → 「待機。」を繰り返し、1 往復ごとにモデルのターンを 1 回消費する（実測で 1 セッション 1 万往復、トランスクリプトの 10% がフック文言で埋まった）。
 
@@ -652,6 +690,7 @@ worktree の掃除は上記 2-6（失敗時分岐）に従う。
 **ブランチ**
 
 - **現在の HEAD や `develop` を推測でベースブランチに採用する**（起点はユーザーが決める）
+- **base の最新化を `|| true` で握りつぶす / worktree をローカルの `<base>` から切る**（失敗を検知して起動を見送る。起点は常にフェッチ直後の `origin/<base>`。`git pull --ff-only` でオーナーの checkout を動かすのも不可）
 - **worktree を作らずメインリポジトリで実装する**（ベースブランチ直コミットの主因。作成に失敗したらそのバッチを諦める）
 - **事前ガードに引っかかった状態を `git reset` / `git checkout -f` で自動的に直して続行する**（人に返す）
 - ベースブランチを途中で変える

@@ -66,10 +66,10 @@ graph TD
 | スキル | 概要 |
 |--------|------|
 | `/impl` | 要件→スコープ分割→実装→レビュー→コミット→PRを小スコープで反復 |
-| `/impl-wt` | git worktree で隔離した環境で実装サイクルを回し、PRを作成 |
+| `/impl-wt` | git worktree で隔離した環境で実装サイクルを回し、PRを作成。`--base <branch>`（省略時は開始時のブランチ）を `git fetch origin` のあと `git worktree add --no-track -b <作業ブランチ> <パス> origin/<base>` と起点を明示して切り、残存 worktree／ブランチは最新の `origin/<base>` との差分を確認して `git merge --signoff --no-ff` で取り込んでから使う |
 | `/impl-r` | `/impl` → `/refine-git` を連続実行し、実装から研磨・CI 緑マージまで一気通貫 |
 | `/impl-wt-r` | `/impl-wt` → `/refine-git` を worktree 隔離で連続実行し、実装から研磨・CI 緑マージまで一気通貫 |
-| `/issue-sweep` | 複数 Issue をキュー化し Stop Hook と連動して端から自律連続実装・PR マージまで進める。`--parallel N` で並列、`--abort` で中止。実行中の同一プロジェクトでの並行作業は別 worktree から行うこと |
+| `/issue-sweep` | 複数 Issue をキュー化し Stop Hook と連動して端から自律連続実装・PR マージまで進める。`--parallel N` で並列、`--abort` で中止。実行中の同一プロジェクトでの並行作業は別 worktree から行うこと。バッチの worktree は、ラウンドごとに取り直した最新の `origin/<base>` から切る（取得失敗を `|| true` で握りつぶさず、失敗したラウンドは起動を見送る。ローカルの `<base>` は進めない） |
 
 ### バグ
 
@@ -77,7 +77,7 @@ graph TD
 |--------|------|
 | `/bug-report` | 対話形式でバグをヒアリングし、コード調査の上で構造化されたGitHub Issueを作成 |
 | `/bug-fix` | 再現確認→原因特定→修正→回帰テストを体系的に実行 |
-| `/bug-fix-wt` | git worktree で隔離した環境でバグ修正・回帰テスト・PR作成 |
+| `/bug-fix-wt` | git worktree で隔離した環境でバグ修正・回帰テスト・PR作成。`--base <branch>` でベースを受け取り（`git branch --show-current` には頼らない）、`git fetch origin` のあと最新の `origin/<base>` から worktree を切る。残存 worktree／ブランチは最新の `origin/<base>` との差分を確認してから使う |
 
 ### レビュー・品質
 
@@ -107,7 +107,7 @@ graph TD
 | `/issue-ready` | `#<番号> [--json]`。Issue が実装にそのまま進められるか（レディか）を、目的・受け入れ条件・範囲（バグは再現の手がかり・期待する動き・実際の動き）と仕様書との合致で判定する。コードや仕様書を読めば着手できる粒度なら ready に通し、再現手順は必須にしない（内部バグ・スピンオフは対象箇所と症状で足りる）。先に区分（`category`）を確かめ、具体的な証拠があるときだけ `maybe_done`（閉じ忘れ候補）・`needs_verify`（確認待ち。両方に当たれば優先）を選ぶ（どちらも `ready: false`）。`--json` では最後の 1 行に `{"issue_ready": {…, "category": "ready\|not_ready\|maybe_done\|needs_verify", …}}` を返す（`category` は省略可。旧形式も読める）。質問せず、Issue・ラベル・リポジトリには何も書かない。Nefos Base がヘッドレスで呼ぶ |
 | `/pr-batch` | `#<pr>… [--review fix\|ai] [--base <base>] [--max-fix <N>]`。開いている PR を、指摘の対応 → コンフリクト解消 → `pr-batch/<日時>` に集める → CI を 1 回 → ベースへマージコミットでマージ → 各 PR がマージ済みか確認 → まとめのブランチを削除、まで無人で進める。マージできない PR（ドラフト・fork・必須レビュー不足・ベース違い）が 1 つでもあれば、どの PR もマージせず `判断待ち` で止まり、PR ごとに「組から外してよいか」を聞く（全部「外してよい」なら、外した PR を除いた同じ引数で呼び出し元が新しく 1 回走らせる）。直しの回数が上限を超える・テストを消すしか無い・利用者の操作が要るときも、どの PR もマージせず `判断待ち` で止まる。各段階で PR に進み具合のコメントを付ける。Nefos Base が呼ぶ |
 | `/merge-sweep` | `#<pr>… [--base <base>] [--max-fix <N>]`。開いている複数の PR を、最新の `origin/<base>` から切った `merge-sweep/<日時>` へ 1 本ずつ（レビュー → `git merge --signoff --no-ff` → コンフリクト解消 → 直し）取り込み、ベースへ統合 PR を 1 本出して CI の全ジョブが終わるまで待つ。元の PR のブランチには書かず、コメント・返信・resolve・close もしない。統合 PR はマージしない。入れないほうがいい PR（ドラフト・レビューで危ない・両方の意図を残せないコンフリクト）は組から外して続け、報告に理由を残す。元のベースが `<base>` と違う PR も、それだけでは外さず（レビューの差分は PR 自身のベースから）、`<base>` から切ったまとめのブランチへ取り込む。マージ後に閉じる候補として、取り込んだ元の PR の番号を最終報告に並べる（元の PR は統合 PR のマージ後に呼び出し元の Base が閉じる）。最初の PR を取り込めた時点で統合 PR をドラフトで作り、`<!-- nefos-base:merge-sweep:progress -->` で始まる進み具合のコメントを 1 件だけ作って段階（`stage`: `reviewing`・`merging`・`resolving-conflict`・`fixing`・`local-checks`・`ci-waiting`・`ci-fixing`・`ready`・`needs-decision`・`failed`）が変わるたびに同じコメントを書き換え、止まるとき（`ready`・`needs-decision`・`failed`）に `<!-- nefos-base:merge-sweep:result -->` の最終報告のコメントを足す（コメントは `scripts/progress.sh`・`open-pr.sh`・`finish.sh` だけで書き、`stage`・`status` は許可の値以外を拒む。`finish.sh` はどの終わり方でも最終報告の前に必ず実行し、読み直して確かめる。PR 本文の一時ファイルは実行ごとの `mktemp`）（`ready` ならドラフトを解除。全部外れたら PR を作らず `status` が `no-pr` の JSON を最終報告にだけ載せる）。`pr-batch`（各 PR のブランチを直してベースへ直接マージ）とは別 |
-| `/pr-flow` | `<PR> [--fix] [--post-comments] [--merge] [--head <SHA>]`。PR を 1 本だけ、状態の確認 → レビュー（PR の差分と既存の指摘）→ 結果を書く、まで進める。旗は選んだものだけが効き、無ければ安全側（コードを直さない・GitHub へ書かない・マージしない）。`--fix` は指摘を worktree で直してテストし `git commit -s` で PR のブランチへ push、`--post-comments` はレビュー結果を PR にコメント 1 件で投稿、`--merge` はレビュー OK・CI 通過・コンフリクトなしのときだけ通常のマージコミットでマージ。`--merge` があっても 40 桁の `--head` が無い・PR の head と違うとき（push で head が変わったときも）はマージしない（`--match-head-commit` 付き）。引数が読めなければ何もせず `失敗`。Nefos Base の単発 PR フローが呼ぶ（`.claude` / `.codex` / `omp/skills` の 3 版） |
+| `/pr-flow` | `<PR> [--fix] [--post-comments] [--merge] [--head <SHA>]`。PR を 1 本だけ、状態の確認 → レビュー（PR の差分と既存の指摘）→ 結果を書く、まで進める。旗は選んだものだけが効き、無ければ安全側（コードを直さない・GitHub へ書かない・マージしない）。`--fix` は指摘を worktree で直してテストし `git commit -s` で PR のブランチへ push（ベースが遅れている／コンフリクトしているときは、`git fetch origin` のうえ `git merge --signoff --no-ff origin/<base>` で最新のベースを取り込んでから push する。機械的に解ける範囲だけで、仕様判断・設計判断が要るコンフリクトは止めて `判断待ち`。取り込みの push で head が変わるので、同じ実行ではマージしない）、`--post-comments` はレビュー結果を PR にコメント 1 件で投稿、`--merge` はレビュー OK・CI 通過・コンフリクトなしのときだけ通常のマージコミットでマージ。`--merge` があっても 40 桁の `--head` が無い・PR の head と違うとき（push で head が変わったときも）はマージしない（`--match-head-commit` 付き）。引数が読めなければ何もせず `失敗`。Nefos Base の単発 PR フローが呼ぶ（`.claude` / `.codex` / `omp/skills` の 3 版） |
 | `/retro` | ミスの型を 1 行ずつ記録し、月 1 回見直して同じ型が 2 回以上なら dotfiles の Issue にする |
 | `/desktop-qa` | Windows 実機のデスクトップアプリを puppet-remo（Nefos Remote）の MCP で、対象リポジトリの `qa/desktop-checklist.md` どおりに 1 項目ずつ OK/NG・根拠・スクショで確認。入れる前の状態を記録し、入れたものを片づけてレポート（`/tmp/swarm-console/reports/0_<pane>.md`）。MCP は `scripts/remo.py` で呼ぶ（トークンを伏せ、セッションを使い回して操作権を保つ） |
 
