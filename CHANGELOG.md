@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 🔧 Improvements / 改善
+
+- Bump omp `modelRoles` and cursor `retry.fallbackChains` to Claude 5.6 / `omp/config.yml` の `modelRoles`（`default`/`task`/`plan`/`advisor`/`vision` を `anthropic/claude-sonnet-5-6:high`、`slow` を `anthropic/claude-opus-5-6:high`）と `retry.fallbackChains` の cursor 側（`cursor/claude-sonnet-5-6:*`・`cursor/claude-opus-5-6:high`）を Claude 5.5 から 5.6 に更新。`omp/README.md` と `omp/skills/harness-model/SKILL.md` も合わせた
+
 ### 🐛 Bug Fixes / バグ修正
 
 - Start every implementation from the latest `origin/<base>` and let `pr-flow` take in the latest base (`.claude` / `.codex` / `omp/skills`, `-en` variants, `references/`) / 実装開始前のベースを `origin/<base>` 起点にそろえ、`pr-flow` が最新のベースを自動で取り込むようにした（#108）。`pr-flow` は `--fix` のとき、ベースが遅れている（`mergeStateStatus` が `BEHIND`）／コンフリクトしている（`CONFLICTING`）PR に、`git fetch origin` のうえ `git merge --signoff --no-ff origin/<base>` で最新のベースを取り込んで続行する（rebase・force push・`--no-verify` は使わない）。機械的に解ける範囲（競合の無いマージ・両側の追記・整形だけの差など）は自動で解消し、同じ行・同じ関数を両側が違う意味で変えている・仕様や API の意図がぶつかる・テストの期待値を変えるしか無い、といった仕様判断・設計判断が要るコンフリクトだけを `git merge --abort` して `判断待ち` で止める基準を手順に明文化した（取り込みの push で head が変わるので同じ実行ではマージしない）。`bug-fix-wt` は `git branch --show-current` 依存をやめて `--base <branch>` を受け取り、`git fetch origin` 後の最新の `origin/<base>` から worktree を切る（`-en` と `.claude` / `.codex` の `references/worktree-setup.md` も同じ内容に）。`impl-wt` は `--base`（省略時は開始時のブランチ）を受け取り、`git worktree add --no-track -b <作業ブランチ> <パス> origin/<base>` と起点を明示する（`references/worktree-setup.md`・`branch-naming.md`）。`issue-sweep`（`.claude` / `.codex` / `omp/skills` と `-en`）は、バッチの worktree をローカルの `<base>` ではなくフェッチ直後の `origin/<base>` から切り、ラウンドごとの最新化の `|| true` による失敗の黙殺をやめた（3 回まで取り直し、取れなければ `BASE_REFRESH=failed` としてそのラウンドの新規起動を見送り、連続 5 ラウンド失敗で打ち切る。オーナーの checkout を動かす `git pull --ff-only` も廃止）。前回の残存 worktree／ブランチを再利用するときは、最新の `origin/<base>` との差分を確認し、遅れていれば `git merge --signoff --no-ff origin/<base>` で取り込む手順を `bug-fix-wt`・`impl-wt`・`issue-sweep` に入れた。`.claude/README.md` と `omp/README.md` の説明と、回帰テスト `tests/base_refresh_skills_test.sh`（`make test`）も合わせた
