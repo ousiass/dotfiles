@@ -149,7 +149,7 @@ jq -nc --arg parent "<親Issue番号>" --arg type "<bug|feat|chore|refactor|docs
 
 1. 全スコープの実装完了を確認
 2. **worktree ディレクトリ内で** 全体テストを実行
-3. **スコープ外発見の一括 issue 化**: `.sweep/spinoff-draft.jsonl` が存在し空でなければ `/spinoff-issue --batch .sweep/spinoff-draft.jsonl` を **1 回だけ** 呼んで一括起票し、完了後に draft を削除する。加えて draft に未記載の発見が残っていないかを明示的に確認・宣言する（残っていれば append してから起票する）。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
+3. **スコープ外発見の一括 issue 化**: `.sweep/spinoff-draft.jsonl` が存在し空でなければ `/spinoff-issue --batch .sweep/spinoff-draft.jsonl` を **1 回だけ** 呼んで一括起票する（件数の上限は無い）。draft の退避と削除は `/spinoff-issue` が行うので、ここでは消さない（並列の他 agent が足した行を失うため）。加えて draft に未記載の発見が残っていないかを明示的に確認・宣言する（残っていれば append してから起票する）。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
 4. **worktree ディレクトリ内で** `git push -u origin <作業ブランチ>` を実行
 5. `gh pr create --base <ベースブランチ>` でPRを作成
    - **ベースブランチはフェーズ1で確定したブランチを指定する。`main` や `master` にフォールバックしないこと。**

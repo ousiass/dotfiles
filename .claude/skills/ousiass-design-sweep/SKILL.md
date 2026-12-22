@@ -51,7 +51,7 @@ sweep 系の共通規約（lock・heartbeat・prelude・事前ガード・single
 ## フェーズ0: lock と state.json
 
 1. `$SWEEP_DIR/lock` が 2 時間以内なら「他 sweep 実行中」で終了。それ以外は `echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"`
-2. state.json を上記スキーマで初期化（`mode` / `base_branch` / `int_branch` は null、`iteration=0`、`clean_streak=0`、`spinoff_stage=null`、`phase=iterating`）。**`spinoff-count` も 0 に戻す**（`spinoff-issue` の通算 5 件の起票上限は `$SWEEP_DIR/spinoff-count` に残るので、前回の sweep の分が最後の一括起票を食わないようにする）: `echo 0 > "$SWEEP_DIR/spinoff-count"`
+2. state.json を上記スキーマで初期化（`mode` / `base_branch` / `int_branch` は null、`iteration=0`、`clean_streak=0`、`spinoff_stage=null`、`phase=iterating`）。
 3. ラベルを準備:
    ```bash
    gh label create ousiass-design-sweep --color BB6BD9 --description "created by /ousiass-design-sweep" 2>/dev/null || true
@@ -237,8 +237,8 @@ check のループが終わった（terminal 理由が確定した）あとに 1
    mv "$SWEEP_DIR/spinoff-draft.jsonl" "$SWEEP_DIR/spinoff-filed-$(date -u +%Y%m%dT%H%M%SZ).jsonl"
    ```
 2. `Agent(subagent_type: develop)` に `/spinoff-issue --batch <退避した path>` を **1 回だけ**実行させ、JSON 1 行で返させる:
-   `{"created":[{"issue":N,"type":"bug|feat|chore|refactor|docs","title":"<タイトル>","files":["<パスのみ。行番号は除く。無ければ []>"]}],"duplicates":[{"title":"...","existing":N}],"skipped":[{"title":"...","reason":"<上限超過 など>"}],"failure":null}`
-   `skipped` は `spinoff-issue` が件数上限（1 回 5 件・`spinoff-count` で通算 5 件）などで**起票しなかった**分。黙って落とさず必ず返させる。
+   `{"created":[{"issue":N,"type":"bug|feat|chore|refactor|docs","title":"<タイトル>","files":["<パスのみ。行番号は除く。無ければ []>"]}],"duplicates":[{"title":"...","existing":N}],"skipped":[{"title":"...","reason":"<ガード・gh の失敗 など>"}],"failure":null}`
+   `skipped` は `spinoff-issue` がガードや `gh` の失敗で**起票しなかった**分。黙って落とさず必ず返させる。
    失敗時 `{"created":[],"duplicates":[],"skipped":[],"failure":"<1行で原因>"}`（失敗なら実装は行わずレポートに書いて 3-3 へ）
 3. `spinoff_stage="filed"` を state.json に書く
 
@@ -246,7 +246,7 @@ check のループが終わった（terminal 理由が確定した）あとに 1
 
 ### 3-2. spinoff の実装（1 回だけ・再 check なし）
 
-**実行する条件**: 3-1 が成功し、state.json の `termination_reason` が `agent_failed` でないこと（`jq -r .termination_reason "$SWEEP_DIR/state.json"` で読む。2-2 で書いてある）。対象は `created` から `[ガイド提案]` を除いたもの。`duplicates` は既存 Issue、`skipped` は起票されていないので、どちらも実装せずレポートに列挙する（`skipped` の draft は退避ファイル `spinoff-filed-*.jsonl` に残っている）。対象が 0 件ならスキップ。
+**実行する条件**: 3-1 が成功し、state.json の `termination_reason` が `agent_failed` でないこと（`jq -r .termination_reason "$SWEEP_DIR/state.json"` で読む。2-2 で書いてある）。対象は `created` から `[ガイド提案]` を除いたもの。`duplicates` は既存 Issue、`skipped` は起票されていないので、どちらも実装せずレポートに列挙する（`skipped` の行は `/spinoff-issue` が退避ファイル `spinoff-filed-*.jsonl` に書き戻している）。対象が 0 件ならスキップ。
 
 2-3（バッチ編成。`files` の重なり・空は単独直列・HALT の部品名）→ 2-4（並列 fix パイプライン）→ 2-5（統合と後処理）をそのまま使う。**差分はこれだけ**:
 

@@ -180,7 +180,7 @@ for c in ~/.omp/agent/skills/impl/scripts/verify-scope.sh ~/.claude/skills/impl/
 
 1. 全スコープの実装完了を確認
 2. 全体テストを実行
-3. **スコープ外発見の一括 issue 化**: `${SWEEP_DIR:-.sweep}/spinoff-draft.jsonl` が存在し空でなければ `/spinoff-issue --batch <そのパス>` を **1 回だけ** 呼んで一括起票し、完了後に draft を削除する。加えて draft に未記載の発見が残っていないかを明示的に確認・宣言する（残っていれば append してから起票する）。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
+3. **スコープ外発見の一括 issue 化**: `${SWEEP_DIR:-.sweep}/spinoff-draft.jsonl` が存在し空でなければ `/spinoff-issue --batch <そのパス>` を **1 回だけ** 呼んで一括起票する（件数の上限は無い）。draft の退避と削除は `/spinoff-issue` が行うので、ここでは消さない（並列の他 agent が足した行を失うため）。加えて draft に未記載の発見が残っていないかを明示的に確認・宣言する（残っていれば append してから起票する）。PR 本文や最終報告に「発見だが未 issue 化」を書くのは禁止
 4. `gh pr create --base <ベースブランチ>` でPRを作成
    - **タイトルは `../sweep-common/commit-draft.md` の契約で `sonic`（`@commit`）に下書きさせる**
      （`harness-model`。エラー時は自分でその規約に従って書く）
