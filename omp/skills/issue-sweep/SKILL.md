@@ -120,6 +120,13 @@ sweep 系スキル共通の進行状態ファイル。停止ガードは `phase 
    - **2時間以内** → 他セッションが sweep 実行中。`echo "他セッションが sweep 実行中（lock の最終更新は <時刻>）。停止するには /issue-sweep --abort を実行"` と表示して終了
    - **2時間以上経過** → stale lock として `rm "$SWEEP_DIR/lock"` で削除して続行
 3. ロック書き込み: `echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"`
+   続けて、前回の sweep が残した draft を退避する。古い発見は直っていることがあるので**自動では起票せず**、件数とパスをレポートの「前回の未起票 draft」に載せる:
+   ```bash
+   for f in "$SWEEP_DIR"/spinoff-draft.jsonl "$SWEEP_DIR"/spinoff-draft.filing-*.jsonl; do
+     [ -s "$f" ] && mv "$f" "$SWEEP_DIR/spinoff-stale-$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$f")"
+   done
+   ls "$SWEEP_DIR"/spinoff-stale-*.jsonl 2>/dev/null || true
+   ```
 4. フェーズ2の各ラウンド冒頭で **heartbeat 更新**（2-0）
 5. フェーズ3完了時 / 中断時 / `--abort` 時に必ず `rm -f "$SWEEP_DIR/lock"` する
 
@@ -720,7 +727,7 @@ worktree の掃除は上記 2-6（失敗時分岐）に従う。
 
 **終了処理**
 
-- **`phase=terminal` にする前にキュー残数 = 0 と spinoff 検出済みを確認しない**
+- **`phase=terminal` にする前にキュー残数 = 0 と spinoff 検出済み、draft の残り（3-1 の 4a）を確認しない**
 - **失敗で打ち切るときに terminal 化とレポート生成をスキップする**（`phase=iterating` のまま放置すると記録が何も残らない）
 - **`max_rounds` のデフォルトを自己判断で 1 より大きくする**（増やすのはユーザーが明示指定した時だけ）
 - **重要度フィルタで落ちた spinoff（`spinoff_deferred`）をレポートに書かずに捨てる**
@@ -791,7 +798,15 @@ jq -nc \
 
 ### 3-0. spinoff 検出と再 sweep 判定
 
-実装中の発見が `impl` / `bug-fix` のフェーズ3 で `/spinoff-issue --batch` により **キュー構築後** に起票されているため、それらを拾い直す:
+**検出の前に、残った draft を起票する。** 実装中の発見は `impl` のフェーズ3 が `/spinoff-issue --batch` で起票するが、`bug-fix`・途中で失敗した agent・メインスレッドが append した分は残る:
+
+```bash
+[ -s "$SWEEP_DIR/spinoff-draft.jsonl" ] && echo SPINOFF_DRAFT=remaining || echo SPINOFF_DRAFT=empty
+```
+
+`SPINOFF_DRAFT=remaining` なら、`task(agent=develop)` に `/spinoff-issue --batch $SWEEP_DIR/spinoff-draft.jsonl` を **1 回だけ** 実行させ、起票した番号と、未起票の行とその理由を返させる。
+
+そのうえで、**キュー構築後** に起票された Issue を拾い直す:
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
@@ -861,6 +876,11 @@ mapfile -t spinoff_deferred < <(echo "$spinoff_json" | jq -r '.[] | select(.high
    進捗が残っていて 2-6 が意図的に消さなかった worktree はディレクトリが実在するので消えない
    （5 のレポートが「Preserved worktrees」として列挙する。中身を確認してから手動で
    `git worktree remove --force <path>` するか PR を出す）
+4a. **draft の残りを確かめる**（3-0 のあと、研磨や CI の直しで足された分）:
+   ```bash
+   [ -s "$SWEEP_DIR/spinoff-draft.jsonl" ] && echo SPINOFF_DRAFT=remaining || echo SPINOFF_DRAFT=empty
+   ```
+   `remaining` なら、3-0 と同じ起票を **もう 1 回だけ** 実行する（起票した Issue は再 sweep せず、レポートの「未処理 spinoffs」に載せる）。それでも残った行は、理由を添えてレポートの「未起票の発見」に**全件**載せる。draft に触れずに terminal 化しない
 4b. **state.json を terminal 化**:
    ```bash
    # フェーズ3 到達時点で queue_remaining が 0 でなければ manual_intervention 扱い

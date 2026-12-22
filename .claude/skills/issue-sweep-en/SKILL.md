@@ -122,6 +122,13 @@ Always run before phase 1. The lock judges staleness by **heartbeat** (PID compa
    - **Within 2 hours** → another session is running a sweep. Display `echo "他セッションが sweep 実行中（lock の最終更新は <時刻>）。停止するには /issue-sweep-en --abort を実行"` and exit
    - **Over 2 hours** → stale lock; delete with `rm "$SWEEP_DIR/lock"` and continue
 3. Write the lock: `echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"`
+   Then set aside any draft left by a previous sweep. Old findings may already be fixed, so **do not file them automatically**; put their count and path in the report under "Unfiled drafts from a previous sweep":
+   ```bash
+   for f in "$SWEEP_DIR"/spinoff-draft.jsonl "$SWEEP_DIR"/spinoff-draft.filing-*.jsonl; do
+     [ -s "$f" ] && mv "$f" "$SWEEP_DIR/spinoff-stale-$(date -u +%Y%m%dT%H%M%SZ)-$(basename "$f")"
+   done
+   ls "$SWEEP_DIR"/spinoff-stale-*.jsonl 2>/dev/null || true
+   ```
 4. **Update the heartbeat** at the start of each round in phase 2 (2-0)
 5. Always `rm -f "$SWEEP_DIR/lock"` at the end of phase 3 / on interruption / on `--abort`
 
@@ -589,7 +596,7 @@ While waiting, the main thread does only `sleep` + `gh` / `jq` and does not "thi
 
 **Termination**
 
-- **Not confirming remaining queue = 0 and spinoff detection done before setting `phase=terminal`**
+- **Not confirming remaining queue = 0, spinoff detection done and no remaining draft (4a in 3-1) before setting `phase=terminal`**
 - **Skipping terminalization and report generation when aborting on failure** (leaving `phase=iterating` leaves no record at all)
 - **Raising the default of `max_rounds` above 1 on your own judgment** (increase only when the user explicitly specifies)
 - **Discarding spinoffs dropped by the importance filter (`spinoff_deferred`) without writing them in the report**
@@ -651,7 +658,15 @@ Aggregation queries are in `references/metrics-queries.md` (used in phase 3-1). 
 
 ### 3-0. Spinoff detection and re-sweep judgment
 
-Findings made during implementation are filed **after queue construction** by `/spinoff-issue-en --batch` in phase 3 of `impl` / `bug-fix`, so pick them up again:
+**File any remaining draft before detection.** Phase 3 of `impl` files its findings with `/spinoff-issue-en --batch`, but entries appended by `bug-fix`, by an agent that failed midway, or by the main thread remain:
+
+```bash
+[ -s "$SWEEP_DIR/spinoff-draft.jsonl" ] && echo SPINOFF_DRAFT=remaining || echo SPINOFF_DRAFT=empty
+```
+
+If it prints `SPINOFF_DRAFT=remaining`, have `Agent(subagent_type: develop)` run `/spinoff-issue-en --batch $SWEEP_DIR/spinoff-draft.jsonl` **exactly once** and return the created numbers plus every unfiled entry with its reason.
+
+Then pick up the Issues filed **after queue construction**:
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
@@ -717,6 +732,11 @@ Judgment:
 2. **Aggregate duration and failure breakdown from this sweep's portion of `$SWEEP_DIR/metrics.jsonl` and show it to the user**
 3. Confirm the queue file is empty (`wc -l < "$SWEEP_DIR/queue.txt"` is 0)
 4. Remove all remaining worktrees with `git worktree prune`
+4a. **Check for a remaining draft** (entries added after 3-0 by the polish or CI fixes):
+   ```bash
+   [ -s "$SWEEP_DIR/spinoff-draft.jsonl" ] && echo SPINOFF_DRAFT=remaining || echo SPINOFF_DRAFT=empty
+   ```
+   If `remaining`, run the same filing as 3-0 **one more time** (do not re-sweep those Issues; list them under "unprocessed spinoffs"). List **every** entry that still remains, with its reason, under "Unfiled findings" in the report. Never go terminal without handling the draft
 4b. **Set state.json to terminal**:
    ```bash
    # If queue_remaining is not 0 at the time of reaching phase 3, treat as manual_intervention

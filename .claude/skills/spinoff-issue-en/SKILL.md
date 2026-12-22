@@ -43,27 +43,28 @@ When invoked from `impl-en` etc. with no arguments, Claude assembles the summary
 
 ## Auto-creation guards (mandatory)
 
-Because issues are created without user confirmation, follow these strictly. Guards 1 and 2 **skip that single entry and report it in Phase 5** (no user confirmation). Guards 3 and 4 **abort and confirm with the user**.
+Because issues are created without user confirmation, follow these strictly. There is no cap on the number of issues. Guard 1 **skips that single entry and reports it in Phase 5** (no user confirmation). When guard 2 or 3 fires, `--batch` runs **leave only that entry unfiled**, continue with the rest, and report it in Phase 5; other runs **abort and confirm with the user**.
 
 1. **Duplicate check**: Match against the existing-issue list fetched in Phase 0 (for non-`--batch` runs, `gh issue list --state open --search "<summary>"`). If a similar title/body exists, **skip that single entry** and list it in the Phase 5 report as "not filed — duplicate" (do not abort the whole batch).
-2. **Volume guard**: At most **5 issues per invocation**. List every excess entry in the Phase 5 report as "not filed — over cap" instead of creating it. Keep the counter in `.sweep/spinoff-count` so it **accumulates across subagents** (an in-context count resets per agent and does not work):
-
-   ```bash
-   mkdir -p .sweep; [ -f .sweep/spinoff-count ] || echo 0 > .sweep/spinoff-count
-   created=$(cat .sweep/spinoff-count)   # increment and write back after each creation
-   ```
-3. **Scope self-check**: Ask once: "Does this actually belong to the current scope?" If the boundary is unclear, abort and confirm.
-4. **Empty-content guard**: If the title/body lacks concrete facts (file path, function name, repro condition), abort, re-investigate the code yourself, and only then create.
+2. **Scope self-check**: Ask once: "Does this actually belong to the current scope?" If the boundary is unclear, stop as described above.
+3. **Empty-content guard**: If the title/body lacks concrete facts (file path, function name, repro condition), abort, re-investigate the code yourself, and only then create.
 
 ## Phase 0: Input normalization and batched gh queries (`--batch` only)
 
 Load the draft and **run each gh query exactly once here** rather than repeating it per entry:
 
 ```bash
-drafts=$(jq -sc '.' "<batch path>")                                           # all entries as an array
+src="<batch path>"
+work="${src%.jsonl}.filing-$(date -u +%Y%m%dT%H%M%SZ)-$$.jsonl"
+mv "$src" "$work"                                                    # take it first: no double filing with parallel agents, no lost appends
+drafts=$(jq -sc '.' "$work")                                         # all entries as an array
 existing=$(gh issue list --state open --json number,title,labels --limit 300) # for the duplicate check
 labels=$(gh label list --limit 200 --json name -q '.[].name')                 # for the label existence check
 ```
+
+If `mv` fails, another agent is already processing the draft or there is none; finish without filing anything.
+
+After all entries are processed, append only the entries that could not be filed (`gh` failure, guards 2 / 3) back to `$src`, then delete `$work`. Do not write duplicates back.
 
 Then loop Phases 1–3 over the draft entries. Never re-run `gh issue list --search` / `gh label list` per entry.
 
@@ -113,7 +114,7 @@ Under `--batch`, reuse `$labels` from Phase 0. Fetch here only for standalone ru
 gh label list --limit 200 --json name -q '.[].name'
 ```
 
-`spinoff` may be auto-created if missing (`gh label create spinoff --color BFD4F2 --description "Spun off from another issue/PR"`). Any other missing label aborts creation; ask the user before creating.
+A missing label is never a reason to stop filing. Create `spinoff`, `type:*`, `severity:*` and `priority:*` with `gh label create <name>` and then apply them (`spinoff` uses `--color BFD4F2 --description "Spun off from another issue/PR"`). Omit `area:*` if it does not exist (do not grow the repository's own taxonomy). If a label cannot be created, file without it and say so in Phase 5.
 
 ### Body
 
@@ -165,12 +166,12 @@ Created spinoff issue:
 - Parent: #<parent> (linked) / PR: #<pr> (linked)
 ```
 
-When multiple are created, report as a list. **Entries skipped as duplicates or over the cap must always be listed with their reason** (never dropped silently):
+When multiple are created, report as a list. **Entries not filed because of a duplicate, a guard or a failure must always be listed with their reason** (never dropped silently):
 
 ```
-Not filed (2 duplicates / 3 over cap):
+Not filed (1 duplicate / 1 failure):
 - <title> — duplicate of #<num>
-- <title> — over the 5-per-invocation cap
+- <title> — `gh issue create` failed (<error summary>)
 ```
 
 Then return to the calling skill (e.g., `impl-en`) and continue the current scope.
@@ -178,7 +179,7 @@ Then return to the calling skill (e.g., `impl-en`) and continue the current scop
 ## Rules
 
 - **Do not ask the user** by default. Only ask via `AskUserQuestion` when an auto-creation guard fires.
-- The creation cap follows auto-creation guard 2 (5 in total, tracked in `.sweep/spinoff-count`). Excess entries are **reported as not filed without asking the user** (listing them is cheaper than blocking on a confirmation).
+- There is no cap on the number of issues. File every finding in the draft except duplicates.
 - Title and labels align with `bug-report-en` and the CLAUDE.md commit convention.
 - The only edit allowed on the parent Issue / PR body is appending the spinoff section.
 - Do not modify code. The deliverable is the Issue only.
