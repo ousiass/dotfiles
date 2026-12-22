@@ -84,7 +84,7 @@ for f in .claude/skills/issue-sweep/SKILL.md .claude/skills/issue-sweep-en/SKILL
     if [ -n "$first" ] && [ -n "$second" ] && [ "$first" -lt "$detect" ] && [ "$second" -gt "$detect" ] && [ "$second" -lt "$terminal" ]; then
         ok "$f: 検出の前と terminal の前に draft を確かめる"
     else
-        ng "$f: draft の確認の位置が違う（${first:-なし} / 検出 $detect / ${second:-なし} / terminal $terminal）"
+        ng "$f: draft の確認の位置が違う（${first:-なし} / 検出 ${detect} / ${second:-なし} / terminal ${terminal}）"
     fi
 done
 
