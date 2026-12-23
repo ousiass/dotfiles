@@ -144,7 +144,7 @@ worktree を残して resume できるようにする側の対応は `omp/skills
 `develop-slow`→`@slow`（issue-sweep のバッチ 2 回目再試行専用）、`review`→`@task` を指定している。
 
 bundled の `task` は `@task`（`:medium`）、`reviewer` / `security-reviewer` は `@default`（`:high`）。
-レビューの thinking は下げない。`@default` はロールのフォールバックも `fallbackChains.default` になるので、
+この 2 つの thinking は下げない（自前の `review` は `@task` なので `:medium`）。`@default` はロールのフォールバックも `fallbackChains.default` になるので、
 別プロバイダへ逃げても `:high` のまま。`@task:high` のようにロールに suffix を足す書き方だと、
 本線は `:high` でもフォールバックは `task` のチェーン（`:medium`）になる。
 
