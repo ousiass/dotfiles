@@ -20,7 +20,7 @@ sweep / refine / impl からサブエージェントを起動するときのモ�
 
 起動側で `model` を渡さない。ロール（`@task` / `@slow`）が `~/.omp/agent/config.yml` の `modelRoles` で解決され、`task.agentModelOverrides` がエージェント単位で上書きする。モデルを変えたいときは手順スキルではなく config 側を直す。
 
-`modelRoles.slow` は Opus 5.6（`anthropic/claude-opus-5-6:high`）。本線（`default`/`task`/`plan`/`advisor`/`vision`）は Sonnet 5.6（`anthropic/claude-sonnet-5-6:high`）。Cursor フォールバック（`retry.fallbackChains`）も `cursor/claude-sonnet-5-6:*` / `cursor/claude-opus-5-6:high` に揃えてある（`omp models find 5-6` で実在確認済み）。
+`modelRoles.slow` は Opus 5.6（`anthropic/claude-opus-5-6:high`）。本線は Sonnet 5.6（`anthropic/claude-sonnet-5-6`）で、thinking は `default`/`plan`/`advisor`/`vision` が `:high`、`task` は `:medium`。bundled の `reviewer` / `security-reviewer` は `task.agentModelOverrides` で `@default` を指し、`:high`（フォールバックも `default` のチェーン）。Cursor フォールバック（`retry.fallbackChains`）も `cursor/claude-sonnet-5-6:*` / `cursor/claude-opus-5-6:high` に揃えてある（`task` の先頭も `:medium`。`omp models find 5-6` で実在確認済み）。
 
 ### develop → develop-slow の昇格ルール（issue-sweep 専用）
 
@@ -46,7 +46,7 @@ task({ description: "...", agent: "develop-slow", prompt: "..." })
 
 - 起動側で `model` を渡さない
 - 修正エージェント自身が develop / develop-slow。ネストして `task(agent=develop)` を呼ばない
-- bundled エージェント（`scout` / `sonic` / `task` / `reviewer` / `security-reviewer`）を使う場合も同じで、割り当ては `task.agentModelOverrides` に置く
+- bundled エージェント（`scout` / `sonic` / `task` / `reviewer` / `security-reviewer`）を使う場合も同じで、割り当ては `task.agentModelOverrides` に置く（`task` は `@task`、`reviewer` / `security-reviewer` は `@default`）
 
 ## Files
 

@@ -4,6 +4,7 @@
 
 ### 🔧 Improvements / 改善
 
+- Lower the omp `task` role thinking to medium / `omp/config.yml` の `modelRoles.task` と `retry.fallbackChains.task` の先頭（`cursor/claude-sonnet-5-6`）の thinking を `high` から `medium` に下げた。`@task` を使う実装・レビューのサブエージェント（`develop`/`review`/`task`）が対象で、`default`/`plan`/`advisor`/`slow`/`vision` は `high` のまま。bundled の `reviewer`/`security-reviewer` は `task.agentModelOverrides` を `@default` に変えて `high` のまま（フォールバックも `fallbackChains.default`）。`omp/README.md` と `omp/skills/harness-model/SKILL.md` も合わせ、回帰テスト `tests/omp_model_roles_test.sh` を `make test` に追加
 - Bump omp `modelRoles` and cursor `retry.fallbackChains` to Claude 5.6 / `omp/config.yml` の `modelRoles`（`default`/`task`/`plan`/`advisor`/`vision` を `anthropic/claude-sonnet-5-6:high`、`slow` を `anthropic/claude-opus-5-6:high`）と `retry.fallbackChains` の cursor 側（`cursor/claude-sonnet-5-6:*`・`cursor/claude-opus-5-6:high`）を Claude 5.5 から 5.6 に更新。`omp/README.md` と `omp/skills/harness-model/SKILL.md` も合わせた
 
 ### 🐛 Bug Fixes / バグ修正
