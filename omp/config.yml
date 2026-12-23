@@ -16,8 +16,8 @@ task:
     scout: "@smol"
     sonic: "@commit"
     task: "@task"
-    reviewer: "@task"
-    security-reviewer: "@task"
+    reviewer: "@default"
+    security-reviewer: "@default"
 advisor:
   enabled: true
 compaction:

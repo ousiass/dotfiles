@@ -24,8 +24,8 @@
 
 | ロール | 割り当て | 意図 |
 |---|---|---|
-| `default` | `claude-sonnet-5-6:high` | 主セッション |
-| `task` | `claude-sonnet-5-6:medium` | 実装・レビューのサブエージェント。`@task` は `develop` / `review` / `task` / `reviewer` / `security-reviewer` が使う。agent 定義の `thinkingLevel: auto` よりロールの `:medium` 指定が優先される |
+| `default` | `claude-sonnet-5-6:high` | 主セッションと bundled の `reviewer` / `security-reviewer`（`task.agentModelOverrides` が `@default` を指す） |
+| `task` | `claude-sonnet-5-6:medium` | 実装・レビューのサブエージェント。`@task` は `develop` / `review` / `task` が使う。agent 定義の `thinkingLevel: auto` よりロールの `:medium` 指定が優先される |
 | `plan` / `advisor` | `claude-sonnet-5-6:high` | 設計と受動レビュー。常時動くので opus は使わない |
 | `slow` | `claude-opus-5-6:high` | **難問を突破するときだけ**。通常の経路からは呼ばれない |
 | `smol` / `tiny` / `commit` | `gpt-6-luna:medium` | 探索の fan-out・タイトル/メモリ・コミットメッセージ |
@@ -35,7 +35,7 @@ opus は `slow` だけに限定する。レビュー（`reviewer` / `security-re
 sweep が何度も並列起動するため、ここを opus にすると消費が跳ねる。sonnet で回し、
 行き詰まったときに `--slow` や `/model` で opus に切り替える。`slow` は Opus 5.6
 （`claude-opus-5-6`）。本線（`default`/`task`/`plan`/`advisor`/`vision`）は Sonnet 5.6
-（`claude-sonnet-5-6`）へ更新済み（5.5 からの更新）。thinking は Sonnet のロールのうち `task` だけ `:medium`、
+（`claude-sonnet-5-6`）へ更新済み（5.5 からの更新）。thinking は `task` ロールだけ `:medium`、
 `default`/`plan`/`advisor`/`vision`/`slow` は `:high`。自前の agent 定義の `thinkingLevel: auto`
 よりロールのこの指定が優先される。5.6 の thinking は `low/medium/high/xhigh/max`
 （`omp models find 5-6` で anthropic・cursor 両方を確認済み）。
@@ -85,7 +85,7 @@ TypeSafe 側のコスト、後半ターンでの「さっき見た情報を読�
 
 | ロール | 次候補 |
 |---|---|
-| `default` | `cursor/claude-sonnet-5-6:high` → `cursor/grok-4.7-high` |
+| `default`（`reviewer` / `security-reviewer` もここ） | `cursor/claude-sonnet-5-6:high` → `cursor/grok-4.7-high` |
 | `task` | `cursor/claude-sonnet-5-6:medium` → `cursor/grok-4.7-high` |
 | `advisor` | `cursor/claude-sonnet-5-6:high` |
 | `smol` / `tiny` / `commit` | `cursor/grok-4.7-fast:low` → `cursor/claude-sonnet-5-6:low` |
@@ -142,6 +142,11 @@ worktree を残して resume できるようにする側の対応は `omp/skills
 ここに無い名前を書いても解決されず黙って無視されるので、存在するものだけを並べる。
 `develop` / `develop-slow` / `review` は `agents/` の自前定義。frontmatter 側が `develop`→`@task`、
 `develop-slow`→`@slow`（issue-sweep のバッチ 2 回目再試行専用）、`review`→`@task` を指定している。
+
+bundled の `task` は `@task`（`:medium`）、`reviewer` / `security-reviewer` は `@default`（`:high`）。
+レビューの thinking は下げない。`@default` はロールのフォールバックも `fallbackChains.default` になるので、
+別プロバイダへ逃げても `:high` のまま。`@task:high` のようにロールに suffix を足す書き方だと、
+本線は `:high` でもフォールバックは `task` のチェーン（`:medium`）になる。
 
 `sonic`（「Low-reasoning agent for strictly mechanical updates or data collection only」）は
 **どのスキルからも呼ばれていなかった空き枠**だったため、`@commit`（luna）に割り当てて
