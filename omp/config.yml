@@ -1,6 +1,6 @@
 modelRoles:
   default: anthropic/claude-sonnet-5-6:high
-  task: anthropic/claude-sonnet-5-6:high
+  task: anthropic/claude-sonnet-5-6:medium
   slow: anthropic/claude-opus-5-6:high
   plan: anthropic/claude-sonnet-5-6:high
   advisor: anthropic/claude-sonnet-5-6:high
@@ -28,7 +28,7 @@ retry:
       - cursor/claude-sonnet-5-6:high
       - cursor/grok-4.7-high
     task:
-      - cursor/claude-sonnet-5-6:high
+      - cursor/claude-sonnet-5-6:medium
       - cursor/grok-4.7-high
     advisor:
       - cursor/claude-sonnet-5-6:high
