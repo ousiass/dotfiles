@@ -46,7 +46,7 @@ clean-timer: ## 週次の自動掃除を systemd timer に登録（sudo 不要�
 	systemctl --user enable --now dotfiles-cleanup.timer
 	@systemctl --user list-timers dotfiles-cleanup.timer --no-pager
 
-test: ## 回帰テストを実行（cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること）
+test: ## 回帰テストを実行（cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること / fish の conf.d が /mnt/nvme/tmp のあるマシンだけ TMPDIR を設定し、指定済みの値は上書きしないこと）
 	./tests/cleanup_test.sh
 	./tests/runner_path_guard_test.sh
 	./tests/runner_host_setup_test.sh
@@ -66,3 +66,4 @@ test: ## 回帰テストを実行（cleanup.sh / runner-path-guard.sh / runner-h
 	./tests/merge_sweep_scripts_test.sh
 	./tests/spinoff_issue_test.sh
 	./tests/omp_model_roles_test.sh
+	./tests/fish_tmpdir_test.sh

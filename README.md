@@ -496,6 +496,7 @@ Xcode 本体があるときだけ、iOS ビルド（Expo + fastlane）に要る 
 - `nvim` 設定は LazyVim starter ベース。初回起動時に `lazy.nvim` がプラグインを自動取得する
 - Linux の Neovim は Ubuntu LTS の古い apt 版を避けるため、公式 release tarball を `/opt/nvim` に入れる
 - `fish_variables*` はマシン依存の状態ファイルで git 管理外
+- `/mnt/nvme/tmp` があるマシンでは、`fish/conf.d/tmpdir.fish` が `TMPDIR` をそこに設定する（`TMPDIR` を指定済みなら変えない）
 - `.claude/{history.jsonl,projects/,sessions/,...}` はランタイムデータで git 管理外（claude-config の `.gitignore` を踏襲）
 - `claude-mcp/mcp.json` の `${VAR}` 参照は Claude Code の env 展開機能を利用。fish 経由で起動した Claude Code は `~/.env`（→ `~/dotfiles/.env`）の値を引き継ぐ
 - Node.js は `fnm`（Rust 製、nvm 代替）で管理。`fish/conf.d/fnm.fish` が `fnm env --use-on-cd` を読み込み、`.nvmrc` / `.node-version` のあるディレクトリで自動切替
