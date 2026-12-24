@@ -42,6 +42,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # fish/conf.d を実行して確かめるテスト（fish_tmpdir_test.sh）に要る。
+      - name: fish を導入
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update
+            sudo apt-get install -y fish
+          else
+            brew install fish
+          fi
+
       # tests/*_test.sh は uname / sudo / brew / launchctl などをスタブに差し替えて動くので、
       # OS を問わず実際のインストールや sudo は走らない。
       - name: make test
