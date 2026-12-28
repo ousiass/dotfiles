@@ -283,7 +283,7 @@ fi
 if grep -qF '| `--page` | （なし。Light は `--bone`） | `#0e0e0e` |' "$guide_md" \
     && grep -qF '| `--bone` | `#f5f5f4` | `#141413` |' "$guide_md" \
     && grep -qF '| `--surface` | `#ffffff` | `#1c1c1a` |' "$guide_md" \
-    && grep -qF '| `--row-hover` | （変更なし） | `#262624` |' "$guide_md" \
+    && grep -qF '| `--row-hover` | `#f5f5f4` | `#262624` |' "$guide_md" \
     && grep -qF '`--accent-soft` ダーク `#2a2a2a`' "$guide_md"; then
     ok "guide: --page #0e0e0e・--bone Dark #141413・--surface #1c1c1a・--row-hover #262624・選択中 #2a2a2a"
 else
@@ -370,6 +370,45 @@ if [[ "$soft_contrast" == "#1a1a19 17.42 5.13 5.24" ]] \
     ok "guide: ソフトガラス .55 の上のコントラスト（光の中心 #212121 の合成後 #1a1a19 で --ink 17.42:1 ≥ 7・--mute 5.13:1 ≥ 4.5・選択行 #2a2a2a の上の --mute-on-soft 5.24:1 ≥ 4.5）が計算と一致"
 else
     ng "guide: ソフトガラス上のコントラスト（計算: ${soft_contrast}）が guide の記述と一致しない、または --ink 7:1・--mute 4.5:1 に届かない"
+fi
+
+# --- 5. アプリ画面（文字 5 段・形・枠・フォーカス・無効）---
+# 候補レシピは、ガイドどおりのアプリ画面では 0 件、旧値の画面では拾う
+for spec in '1[0127-9]|アプリ画面の 5 段の外の px・700 以上' '(button|\.btn)|ピルでないボタン角' '(card|table|subnav|banner)|カード・表の 1px 枠' 'var\(--ring\)|--ring だけのフォーカス指定' 'disabled[^{}]*|disabled の opacity .5'; do
+    marker=${spec%|*} label=${spec##*|}
+    check_hits "アプリ画面レシピ: ガイドどおりの画面は拾わない（${label}）" "$marker" "$FX/pass-app-type-steps.html"   nohit
+    check_hits "アプリ画面レシピ: 旧値の画面を拾う（${label}）"             "$marker" "$FX/finding-app-legacy.html"     hit
+done
+
+# 基準の行: 名前の行 $1 に、残りの断片がすべて含まれること
+row_has() {
+    local id="$1" row part
+    shift
+    row=$(grep -m1 "^| $id |" "$CRITERIA")
+    for part in "$@"; do
+        if [[ "$row" != *"$part"* ]]; then ng "$id の行に $part が無い"; return; fi
+    done
+    ok "$id の行に指定の値がある"
+}
+row_has T3 '22px / 600' '16px / 600' '15px / 600' '14px / 400' '13px / 400'
+if grep -m1 '^| T3 |' "$CRITERIA" | grep -qF '13px、15px'; then
+    ng "T3: アプリ画面で準拠の 13px、15px を違反例にしている"
+else
+    ok "T3: 13px、15px を違反例にしていない"
+fi
+row_has C3 '`2px solid`' '`3px solid`' '`outline-offset: -1px`'
+row_has S1 '16px' 'ピル' '`999px`'
+row_has S3 '枠なし' '`--line-soft`'
+row_has O7 '`--surface-sel`' 'opacity .4' '`aria-busy="true"`' '2.5:1'
+row_has O10 '36×20' '`3px solid var(--focus)`' 'base 16'
+row_has I3 '`#1c1c1a`' '23.5%' '`rgba(255, 255, 255, 0.18)`'
+row_has T4 '35〜45 字'
+if grep -qF '| ページタイトル | 22px / 600 |' "$guide_md" && grep -qF '| 節・カードの題 | 16px / 600 |' "$guide_md" \
+    && grep -qF '| 項目名・ナビ・ボタン | 15px / 600 |' "$guide_md" && grep -qF '| 本文 | 14px / 400 |' "$guide_md" \
+    && grep -qF '| 説明・チップ・表の見出し | 13px / 400 |' "$guide_md"; then
+    ok "guide: アプリ画面の文字 5 段の表がある"
+else
+    ng "guide: アプリ画面の文字 5 段の表が無い"
 fi
 
 if [[ $fail -ne 0 ]]; then
