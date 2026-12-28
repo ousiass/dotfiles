@@ -1,12 +1,17 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><style>
 /* 指摘の見本: 入力欄の枠がページの区切り用の --border（--stroke 経由を含む）。--border-field の定義値も違う */
-:root{--border:#e7e7e5;--border-field:#e7e7e5;--stroke:1px solid var(--border)}
+:root{--border:#e7e7e5;--border-field:#e7e7e5;--stroke:1px solid var(--border)}[data-theme=dark]{--border-field:#6b6b6e}
 input{height:40px;border:1px solid var(--border)}
 textarea{border:1px solid var(--border);border-radius:8px}
 .form select{border-color:var(--border)}
 .search-field{display:flex;border:1px solid var(--border)}
 .fld{border:var(--stroke)}
+.text-input{border:1px solid var(--border)}
+[type="email"]{border:1px solid var(--border)}
+[type=tel]{border-color:var(--border)}
+.note textarea{border-block-end:1px solid var(--border)}
+.form-select{border:1px solid var(--color-border)}
 </style></head><body>
 <input type="text" aria-label="名前">
 <textarea aria-label="本文"></textarea>

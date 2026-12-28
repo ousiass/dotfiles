@@ -10,7 +10,7 @@ Ousiass 全プロダクト共通の UI デザインガイド（brand-guide）を
 ## 正と役割分担
 
 - **正は brand-guide**: https://ousiassllc.github.io/brand-guide/ ・ リポジトリ `ousiassllc/brand-guide`。配布は npm / Go パッケージではなく、このスキルによる参照方式
-- `references/brand-guide.md` は要約（取り込み時点のコミット SHA 付き）。食い違ったらガイドが正。要約の反映範囲と未反映は、同ファイル冒頭の「取り込み時点」に書いてある
+- `references/brand-guide.md` は要約（取り込み時点のコミット SHA 付き）。食い違ったらガイドが正。例外として、`--border-field`・`--border` の用途・入力欄の状態の 3 点は公開ページが追いつくまで要約が正（`references/brand-guide.md` 冒頭）。要約の反映範囲と未反映は、同ファイル冒頭の「取り込み時点」に書いてある
 - `design-spec`: 案件ごとの画面・コンポーネント・インタラクション仕様をヒアリングして作る。本スキルは、そこへ共通ブランドガイドを取り込む土台。Ousiass プロダクトの `docs/design/tokens.md` は `design-spec` で色・フォント・スペーシングをヒアリングせず、本スキルで埋める
 - `ousiass-design-check`: 実装・PR・画面がガイドに沿っているかの確認。本スキルは書く側、あちらは確かめる側
 

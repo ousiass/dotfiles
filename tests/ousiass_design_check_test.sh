@@ -480,10 +480,10 @@ fi
 check_hits "C14 CSS レシピ: --border / --stroke の入力欄を拾う"          '(input|textarea|select|fld)' "$FX/finding-input-border.html"      hit
 check_hits "C14 CSS レシピ: --border-field の入力欄とページの区切りは拾わない" '(input|textarea|select|fld)' "$FX/pass-input-border-field.html" nohit
 got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-border.html")
-if [[ "$got" == 5 ]]; then
-    ok "C14 CSS レシピ: input・textarea・select・検索欄・.fld（--stroke）の 5 行を拾う"
+if [[ "$got" == 10 ]]; then
+    ok "C14 CSS レシピ: 要素・.fld・検索欄・-input/-select クラス・type 属性・論理プロパティ・--color-border の 10 行を拾う"
 else
-    ng "C14 CSS レシピ: 期待 5 行 / hit=$got"
+    ng "C14 CSS レシピ: 期待 10 行 / hit=$got"
 fi
 check_hits "C14 Tailwind レシピ: border-border の input を拾う"          '<(input|select|textarea)' "$FX/finding-input-border.html"      hit
 check_hits "C14 Tailwind レシピ: border-border-field の input は拾わない" '<(input|select|textarea)' "$FX/pass-input-border-field.html" nohit
@@ -526,6 +526,31 @@ if [[ "$field_contrast" == "3.63 3.32 3.04 3.21 3.63" && "$field_row" == *"$fiel
 else
     ng "guide: --border-field のコントラスト（計算: ${field_contrast}）が記述と一致しない"
 fi
+
+# split 版の A グループは C 節の全 ID を含む
+c_max=$(grep -oE '^\| C[0-9]+ \|' "$CRITERIA" | grep -oE '[0-9]+' | sort -n | tail -1)
+if grep -qF "| A | 色 | C1〜C${c_max}、" "$DOTFILES_DIR/.claude/skills/ousiass-design-check-split/SKILL.md"; then
+    ok "check-split: A グループが C1〜C${c_max}"
+else
+    ng "check-split: A グループが C1〜C${c_max} になっていない"
+fi
+
+# --border を入力欄の枠とする旧記述が残っていないこと
+if stale=$(grep -rnE '`--border` は入力欄の枠|入力欄の枠・ページの区切り|入力欄の枠は `--border`' "$DOTFILES_DIR"/.{claude,codex}/skills/ousiass-design-*); then
+    ng "--border を入力欄の枠とする旧記述がある: $(printf '%s' "$stale" | cut -d: -f1,2 | tr '\n' ' ')"
+else
+    ok "--border を入力欄の枠とする旧記述が無い"
+fi
+
+# 「食い違ったらガイドが正」の例外（公開ページが追いつくまでの 3 点）
+exception='`--border-field`・`--border` の用途・入力欄の状態の 3 点は公開ページが追いつくまで要約が正（`references/brand-guide.md` 冒頭）'
+for skill in "$DOTFILES_DIR"/.{claude,codex}/skills/ousiass-design-{guide,check}/SKILL.md; do
+    if grep -qF -- "$exception" "$skill"; then
+        ok "例外の 1 文がある: ${skill#"$DOTFILES_DIR"/}"
+    else
+        ng "例外の 1 文が無い: ${skill#"$DOTFILES_DIR"/}"
+    fi
+done
 
 if [[ $fail -ne 0 ]]; then
     echo "ousiass design check のテストに失敗した" >&2

@@ -3,11 +3,19 @@
 /* 準拠の見本: 入力欄の枠は --border-field、ページの区切りは --border のまま */
 :root{--border:#e7e7e5;--border-field:#86868a;--stroke:1px solid var(--border);--mute:#6b6b6e;--focus:#4a72d0;--danger:#7a4545}
 [data-theme=dark]{--border:#2a2a2a;--border-field:#6b6b6e;--mute:#8b8b8e;--focus:#60a5fa;--danger:#c49a9a}
+@media print{:root{--border-field:#86868a}[data-theme=dark]{--border-field:#6b6b6e}}
 input{height:40px;border:1px solid var(--border-field)}
 textarea{border:1px solid var(--border-field);border-radius:8px}
 .form select{border-color:var(--border-field)}
 .search-field{display:flex;border:1px solid var(--border-field)}
 .fld{border:1px solid var(--border-field)}
+.text-input{border:1px solid var(--border-field)}
+[type="email"]{border:1px solid var(--border-field)}
+[type=tel]{border-color:var(--border-field)}
+.note textarea{border-block-end:1px solid var(--border-field)}
+.form-select{border:1px solid var(--color-border-field)}
+.selected{border:1px solid var(--border)}
+.row{user-select:none;border-block-end:1px solid var(--color-border)}
 input:hover,textarea:hover,select:hover{border-color:var(--mute)}
 input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:-1px;border-color:var(--focus)}
 input[aria-invalid=true]{border-color:var(--danger)}

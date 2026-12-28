@@ -10,7 +10,7 @@ user-invocable: true
 
 ## 正と役割分担
 
-- **正は brand-guide**: https://ousiassllc.github.io/brand-guide/ 。基準は `references/check-criteria.md`（`ousiass-design-guide` スキルの `references/brand-guide.md` が要約）。食い違ったらガイドが正
+- **正は brand-guide**: https://ousiassllc.github.io/brand-guide/ 。基準は `references/check-criteria.md`（`ousiass-design-guide` スキルの `references/brand-guide.md` が要約）。食い違ったらガイドが正。例外として、`--border-field`・`--border` の用途・入力欄の状態の 3 点は公開ページが追いつくまで要約が正（`references/brand-guide.md` 冒頭）。
 - `design-review`: プロジェクト自身のデザイン基盤（Tailwind 設定・テーマ・既存ライブラリ）を基準にした汎用レビュー。**置き換えない**。本スキルは Ousiass 共通ガイド準拠に特化し、a11y・レスポンシブ・Props 設計など汎用観点は `design-review` に任せる
 - `ousiass-design-guide`: 仕様書・docs にガイドを取り込む側。本スキルは確かめる側
 - `visual-review`: 実描画のスクリーンショットレビュー。画面の見た目を見るときは併用する
