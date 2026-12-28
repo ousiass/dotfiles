@@ -60,6 +60,14 @@ else
     ng "基準 SHA が不一致または取得不可 (guide=$guide_sha/$guide_full check=$check_sha/$check_full)"
 fi
 
+# SHA を上げたときにソースのリンクだけ古いまま残らないようにする。
+link_shas=$(grep -oE 'brand-guide/blob/[0-9a-f]+' "$DOTFILES_DIR/.claude/skills/ousiass-design-guide/references/brand-guide.md" | sort -u)
+if [[ "$link_shas" == "brand-guide/blob/$guide_full" ]]; then
+    ok "guide のソースのリンクは基準の 40 桁 SHA を指す"
+else
+    ng "guide のソースのリンクが基準 SHA ($guide_full) と違う: $link_shas"
+fi
+
 # --- 3. 検出レシピ（rg → grep -E へ機械的に読み替えて実行）---
 # check-criteria.md のコードブロックから、C8〜C13 以降（T6〜T9 / B を含む）の行だけを取り出す。
 recipes=$(awk '/^# C8〜C13/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
@@ -413,6 +421,15 @@ fi
 
 # 白い資料・写真・映像の上で不透明にする浮かぶガラスの一覧には、フローティングツールバーも入る（brand-guide PR #106）。
 # guide の「ガラス」と「ソフトガラスと不透明」の 2 か所・C10 の違反例・C11 の検出レシピの注記。
+# 浮かぶガラスそのものの列挙（三段の説明・検出レシピ・SKILL.md の要約）にも入る。抜けるとツールバーのガラスを C13 の違反にする。
+missing_toolbar=$(grep -HnE 'モーダル・トースト($|[^・])|モーダルとトーストは' "$guide_md" "$CRITERIA" \
+    "$DOTFILES_DIR"/.claude/skills/ousiass-design-{guide,check}/SKILL.md \
+    "$DOTFILES_DIR"/.codex/skills/ousiass-design-{guide,check}/SKILL.md | grep -vF -e '要約の取り込み時点' | cut -d: -f1,2)
+if [[ -z "$missing_toolbar" ]]; then
+    ok "浮かぶガラスの列挙はどれもフローティングツールバーまで挙げる"
+else
+    ng "浮かぶガラスの列挙にフローティングツールバーが無い: $missing_toolbar"
+fi
 opaque_list='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）'
 recipe_note=$(grep -m1 '^# ↑ C11 の候補' "$CRITERIA")
 c10_row=$(grep -m1 '^| C10 |' "$CRITERIA")
