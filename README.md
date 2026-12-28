@@ -274,7 +274,7 @@ systemctl --user start swarm-console
 
 ## unslop（取り込み済みの外部 skill）
 
-[heydamir/unslop](https://github.com/heydamir/unslop)（vibecode 由来の「AIっぽい」UI を、監査 → 方向づけ → 9 パスで直すスキル。CC BY 4.0）を `.agents/skills/unslop/` に上流のまま取り込んでいる。取り込み元のコミット・作者・ライセンス・変更点（なし）は [`.agents/skills/unslop/NOTICE.md`](.agents/skills/unslop/NOTICE.md)。
+[heydamir/unslop](https://github.com/heydamir/unslop)（vibecode 由来の「AIっぽい」UI を、監査 → 方向づけ → 9 パスで直すスキル。CC BY 4.0）を `.agents/skills/unslop/` に取り込んでいる（`SKILL.md` に「Ousiass 製品では brand-guide を優先する」の 1 文を足したほかは上流のまま）。取り込み元のコミット・作者・ライセンス・変更点は [`.agents/skills/unslop/NOTICE.md`](.agents/skills/unslop/NOTICE.md)。
 
 実体は `.agents/skills/unslop/` の 1 か所だけで、他はすべて symlink。`./install.sh`（`link_local_agent_skills`）が次のように配る。
 
@@ -298,7 +298,7 @@ systemctl --user start swarm-console
 
 ### 上流の更新を取り込む
 
-`skills/unslop/` を丸ごと置き換え、`NOTICE.md` のコミットと取り込み日を更新する。`SKILL.md` 冒頭の作者表示は消さない。
+`skills/unslop/` を丸ごと置き換え、`NOTICE.md` の「変更点」の 1 文を `SKILL.md` に足し直してから、`NOTICE.md` のコミットと取り込み日を更新する。`SKILL.md` 冒頭の作者表示は消さない。
 
 ## ディスク掃除
 
