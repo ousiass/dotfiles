@@ -249,7 +249,7 @@
 - **フォーム**: 入力 高さ 40 / padding 12 / `--r-md` / 1px `--border-field` / `--surface` 地。textarea・select（ネイティブを同じ見た目に）・チェックボックス（18px・`--r-sm`・外枠 `--mute`）・ラジオ・スイッチ（下記「スイッチ」）・スライダー（下記「スライダー」）。エラーは入力下に文言。無効は opacity .4（`.5` は使わない）
 - **ボタン**: ピル（`--r-pill`）。主（`--accent` の塗り・`--bone` 字）/ それ以外（`--surface-sel` の静かなピル・枠なし）/ ゴースト（透明・文字 `--ink`・hover `--surface-sel`）/ 危険（`--danger` の文字と枠 45%・hover 10%）。SemiBold。小は高さ 32。disabled は opacity .4（メニュー項目も同じ）。loading は寸法維持・薄くしない・ラベル透明＋中央スピナー・`aria-busy="true"`・クリック無効。テキストリンクは Regular・下線 `--mute`
 - **無効状態の補助テキスト**（説明・理由・ヒント）: 地に対して 2.5:1 以上。opacity を重ねず `--mute` のまま出す
-- **入力欄の状態**: 枠 `--border-field`、hover で `--mute`、focus-visible は `--focus` リング、エラーは枠 `--danger`、disabled は .4
+- **入力欄の状態**: 枠 `--border-field`、hover で `--mute`、focus-visible は `--focus` リング、エラーは枠 `--danger`、disabled は .4。入力欄は選択中・ホバー中の行の上に置かない。行の中で編集させるときだけ、枠を --mute にする（#2a2a2a 上で 4.22:1）
 - **進捗**: track `--accent-soft` / fill `--accent` / 6px / `--r-full`。スピナーは 20px・2px（track `--accent-soft`・先端 `--accent`）
 - **ステータスピル**: 完了・保留・エラー・情報は状態色の細枠＋薄い地。下書きなど状態色を持たないものは中立ピル（§1）。文言必須
 - **インラインアラート**: お知らせ / 成功 / 注意 / エラーの 4 種。アイコン＋見出し＋本文（題なしも可）。地 `--surface-sel`・角 16（`--r-card`）・padding 12×16。状態色は先頭のアイコンか丸だけで、左の帯は使わない。danger だけ枠 40%。出現はフェードイン 320ms、消去はフェードアウト 240ms

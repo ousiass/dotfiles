@@ -512,6 +512,24 @@ if grep -qF -- '- **入力欄の状態**: 枠 `--border-field`、hover で `--mu
 else
     ng "guide: 入力欄の状態の文が無い"
 fi
+
+# 行の中で編集させる入力欄だけは枠が --mute（C14 の指摘にしない）。ふつうの入力欄の --border は指摘のまま
+row_sentence='入力欄は選択中・ホバー中の行の上に置かない。行の中で編集させるときだけ、枠を --mute にする（#2a2a2a 上で 4.22:1）'
+if grep -qF -- "disabled は .4。${row_sentence}" "$guide_md" \
+    && grep -qF -- "$row_sentence" "$DOTFILES_DIR/.claude/skills/ousiass-design-guide/SKILL.md" \
+    && grep -qF -- "$row_sentence" "$DOTFILES_DIR/.codex/skills/ousiass-design-guide/SKILL.md"; then
+    ok "guide: 行の中で編集させる入力欄の文"
+else
+    ng "guide: 行の中で編集させる入力欄の文が無い"
+fi
+row_has C14 '行の中で編集させる入力欄の枠が `--mute` のときは指摘しない' '`#2a2a2a` 上で 4.22:1' '行の外の入力欄にこの例外は当てない'
+check_hits "C14 CSS レシピ: 行の中で編集させる入力欄の --mute は拾わない" '(input|textarea|select|fld)' "$FX/pass-input-row-edit-mute.html" nohit
+got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-row-edit.html")
+if [[ "$got" == 1 ]]; then
+    ok "C14 CSS レシピ: 行の編集欄と並ぶ、ふつうの入力欄の --border の 1 行だけを拾う"
+else
+    ng "C14 CSS レシピ: 期待 1 行 / hit=$got"
+fi
 # 表の HEX からコントラストを計算し、説明の数値と一致すること
 field_row=$(grep -m1 '^| `--border-field` |' "$guide_md")
 field_hex=$(printf '%s\n' "$field_row" | grep -oE '#[0-9a-f]{6}' | head -2 | tr '\n' ' ')

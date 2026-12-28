@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><style>
+/* 準拠の見本: 行の中で編集させる入力欄だけ、枠が --mute（#2a2a2a 上で 4.22:1）。行の外の入力欄は --border-field */
+:root{--border:#e7e7e5;--border-field:#86868a;--mute:#6b6b6e;--accent-soft:#e7e7e5}
+[data-theme=dark]{--border:#2a2a2a;--border-field:#6b6b6e;--mute:#8b8b8e;--accent-soft:#2a2a2a}
+input{height:40px;border:1px solid var(--border-field)}
+.row[aria-selected=true]{background:var(--accent-soft)}
+.row input{border:1px solid var(--mute)}
+</style></head><body>
+<input type="text" aria-label="絞り込み">
+<table><tr class="row" aria-selected="true"><td><input type="text" aria-label="名前を編集" value="A"></td></tr></table>
+</body></html>
