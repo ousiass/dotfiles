@@ -552,6 +552,16 @@ for skill in "$DOTFILES_DIR"/.{claude,codex}/skills/ousiass-design-{guide,check}
     fi
 done
 
+# guide の手順 1（公開ページとの突き合わせ）でも、例外の 3 点は要約を優先する
+for runtime in .claude .codex; do
+    step=$(grep -m1 '違いがあればガイドを優先' "$DOTFILES_DIR/$runtime/skills/ousiass-design-guide/SKILL.md")
+    if [[ "$step" == *'ただし冒頭の例外の 3 点は要約を優先する'* ]]; then
+        ok "$runtime の guide SKILL.md: 手順 1 に例外の 3 点がある"
+    else
+        ng "$runtime の guide SKILL.md: 手順 1 が例外の 3 点と矛盾する"
+    fi
+done
+
 if [[ $fail -ne 0 ]]; then
     echo "ousiass design check のテストに失敗した" >&2
     exit 1

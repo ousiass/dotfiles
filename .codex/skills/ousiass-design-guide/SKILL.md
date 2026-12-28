@@ -28,7 +28,7 @@ Ousiass 全プロダクト共通の UI デザインガイド（brand-guide）を
 
 ### 1. ガイドの最新を確認
 
-`references/brand-guide.md` の取り込み時点（SHA）と、公開ページ（`index.html` の `#app-ui` `#typography` `#focus` `#states` `#scrollbar`、`tokens-preview.html` の `#heading-compact` `#scrollbar` など）の記載を突き合わせる。違いがあればガイドを優先し、完了報告に「要約のズレ」として書く。ガイドに載っていない値は書かない。
+`references/brand-guide.md` の取り込み時点（SHA）と、公開ページ（`index.html` の `#app-ui` `#typography` `#focus` `#states` `#scrollbar`、`tokens-preview.html` の `#heading-compact` `#scrollbar` など）の記載を突き合わせる。違いがあればガイドを優先し、完了報告に「要約のズレ」として書く（ただし冒頭の例外の 3 点は要約を優先する）。ガイドに載っていない値は書かない。
 
 ### 2. 既存ドキュメントの探索
 
