@@ -426,7 +426,7 @@ fi
 opaque_exception='下が写真・映像・白い資料になりうる画面で浮かぶものは例外で、不透明'
 for id in C10 C13; do row_has "$id" "$opaque_exception"; done
 for runtime in .claude .codex; do
-    if grep -qF "不透明は文字がびっしり詰まった面だけ（$opaque_exception）" "$DOTFILES_DIR/$runtime/skills/ousiass-design-check/SKILL.md"; then
+    if grep -qF "不透明は文字がびっしり詰まった面だけ（${opaque_exception}）" "$DOTFILES_DIR/$runtime/skills/ousiass-design-check/SKILL.md"; then
         ok "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外がある"
     else
         ng "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外が無い"
