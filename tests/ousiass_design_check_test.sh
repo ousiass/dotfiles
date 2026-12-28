@@ -522,7 +522,7 @@ if grep -qF -- "disabled は .4。${row_sentence}" "$guide_md" \
 else
     ng "guide: 行の中で編集させる入力欄の文が無い"
 fi
-row_has C14 '行の中で編集させる入力欄の枠が `--mute` のときは指摘しない' '`#2a2a2a` 上で 4.22:1' '行の外の入力欄にこの例外は当てない'
+row_has C14 '行の中で編集させる入力欄の枠が `--mute` のときは指摘しない' '`#2a2a2a` 上で 4.22:1' '行の外の入力欄の通常時の枠には、この例外を当てない' 'hover の `--mute`・focus の `--focus`・エラーの `--danger` は入力欄の状態の色で、指摘しない'
 check_hits "C14 CSS レシピ: 行の中で編集させる入力欄の --mute は拾わない" '(input|textarea|select|fld)' "$FX/pass-input-row-edit-mute.html" nohit
 got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-row-edit.html")
 if [[ "$got" == 1 ]]; then
