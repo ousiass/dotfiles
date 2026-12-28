@@ -216,8 +216,8 @@ else
 fi
 # C11: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface。濃さを上げる・縁取り・スクリムは不可。白い下地の上のガラスは --ink 2.74:1
 c11_row=$(grep -m1 '^| C11 |' "$CRITERIA")
-white_sentence='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない'
-if [[ "$c11_row" == *'**浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする**'* \
+white_sentence='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない'
+if [[ "$c11_row" == *'**浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする**'* \
     && "$c11_row" == *'ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、で逃げるのは指摘'* && "$c11_row" == *'2.74:1'* ]] \
     && grep -qF -- "$white_sentence" "$GUIDE_MD" && grep -qF -- '`--ink` は `#1c1c1a` の上で 17.07:1' "$GUIDE_MD"; then
     ok "C11・guide 要約: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface（濃さを上げる・縁取り・スクリムは不可）・白い下地の上は --ink 2.74:1"
@@ -409,6 +409,50 @@ if grep -qF '| ページタイトル | 22px / 600 |' "$guide_md" && grep -qF '| 
     ok "guide: アプリ画面の文字 5 段の表がある"
 else
     ng "guide: アプリ画面の文字 5 段の表が無い"
+fi
+
+# 白い資料・写真・映像の上で不透明にする浮かぶガラスの一覧には、フローティングツールバーも入る（brand-guide PR #106）。
+# guide の「ガラス」と「ソフトガラスと不透明」の 2 か所・C10 の違反例・C11 の検出レシピの注記。
+opaque_list='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）'
+recipe_note=$(grep -m1 '^# ↑ C11 の候補' "$CRITERIA")
+c10_row=$(grep -m1 '^| C10 |' "$CRITERIA")
+if [[ "$(grep -cF -- "$opaque_list" "$guide_md")" == 2 && "$recipe_note" == *"$opaque_list"* \
+    && "$c10_row" == *'写真・映像・白い資料の上のポップオーバー・トースト・上のバー・ナビ・フローティングツールバーがガラスのまま'* ]]; then
+    ok "guide・C10・C11 レシピ: 不透明にする浮かぶガラスの一覧にフローティングツールバーがある"
+else
+    ng "guide・C10・C11 レシピ: 不透明にする浮かぶガラスの一覧にフローティングツールバーが無い"
+fi
+# 「不透明は文字が詰まった面だけ」には、白い資料などの上に浮かぶものは例外、が併記される。
+opaque_exception='下が写真・映像・白い資料になりうる画面で浮かぶものは例外で、不透明'
+for id in C10 C13; do row_has "$id" "$opaque_exception"; done
+for runtime in .claude .codex; do
+    if grep -qF "不透明は文字がびっしり詰まった面だけ（$opaque_exception）" "$DOTFILES_DIR/$runtime/skills/ousiass-design-check/SKILL.md"; then
+        ok "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外がある"
+    else
+        ng "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外が無い"
+    fi
+done
+# 見出し: サイズはアプリ画面なら 5 段。仕様テンプレの見出し例に 5 段のトークンがある。行間・行長は「行間と行長」の節にまとめる。
+section() { awk -v h="### $1" '$0 == h {f=1; next} /^##/ {f=0} f' "$guide_md"; }
+if section '見出しタグと表示サイズ（独立して指定する）' | grep -qF 'アプリ画面は 5 段（22/16/15/14/13）'; then
+    ok "guide: 見出しのサイズの説明にアプリ画面の 5 段がある"
+else
+    ng "guide: 見出しのサイズの説明にアプリ画面の 5 段が無い"
+fi
+spec_md="$DOTFILES_DIR/.claude/skills/ousiass-design-guide/templates/spec-section.md"
+if grep -qE '^\| <例: [^|]+> \|[^|]+\| <例: `--app-title`' "$spec_md" \
+    && grep -qE '^\| <例: [^|]+> \|[^|]+\| <例: `--app-section`' "$spec_md"; then
+    ok "仕様テンプレ: 見出しの例に --app-title・--app-section がある"
+else
+    ng "仕様テンプレ: 見出しの例に --app-title・--app-section が無い"
+fi
+leading=$(section '行間と行長')
+weight=$(section 'ウェイト')
+if [[ "$leading" == *'行間 1.8 前後'* && "$leading" == *'全角 35〜45 字'* \
+    && -n "$weight" && "$weight" != *'行間 1.8'* && "$weight" != *'行長'* ]]; then
+    ok "guide: 行間・行長は「行間と行長」の節にあり、ウェイトの節には無い"
+else
+    ng "guide: 行間・行長が「行間と行長」の節にまとまっていない"
 fi
 
 if [[ $fail -ne 0 ]]; then
