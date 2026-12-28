@@ -480,10 +480,10 @@ fi
 check_hits "C14 CSS レシピ: --border / --stroke の入力欄を拾う"          '(input|textarea|select|fld)' "$FX/finding-input-border.html"      hit
 check_hits "C14 CSS レシピ: --border-field の入力欄とページの区切りは拾わない" '(input|textarea|select|fld)' "$FX/pass-input-border-field.html" nohit
 got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-border.html")
-if [[ "$got" == 10 ]]; then
-    ok "C14 CSS レシピ: 要素・.fld・検索欄・-input/-select クラス・type 属性・論理プロパティ・--color-border の 10 行を拾う"
+if [[ "$got" == 11 ]]; then
+    ok "C14 CSS レシピ: 要素・.fld・検索欄・-input/-select クラス・type 属性・論理プロパティ・--color-border・タグ欄の 11 行を拾う"
 else
-    ng "C14 CSS レシピ: 期待 10 行 / hit=$got"
+    ng "C14 CSS レシピ: 期待 11 行 / hit=$got"
 fi
 check_hits "C14 Tailwind レシピ: border-border の input を拾う"          '<(input|select|textarea)' "$FX/finding-input-border.html"      hit
 check_hits "C14 Tailwind レシピ: border-border-field の input は拾わない" '<(input|select|textarea)' "$FX/pass-input-border-field.html" nohit
@@ -523,6 +523,15 @@ else
     ng "guide: 行の中で編集させる入力欄の文が無い"
 fi
 row_has C14 '行の中で編集させる入力欄の枠が `--mute` のときは指摘しない' '`#2a2a2a` 上で 4.22:1' '行の外の入力欄の通常時の枠には、この例外を当てない' 'hover の `--mute`・focus の `--focus`・エラーの `--danger` は入力欄の状態の色で、指摘しない'
+# 行内編集の入力欄は --border-field のままでも指摘（Dark の #2a2a2a 上で 3:1 に届かない）
+row_has C14 '行の中で編集させる入力欄の枠が `--mute` でなければ指摘する' '2.70:1' '`--border-field` なら準拠（行の中で編集させる入力欄を除く）'
+# 固定 SHA の正本はタグ欄の外枠も --border-field
+row_has C14 'タグ欄（chips input）の外枠も同じ'
+if grep -qF 'タグ入力（chips: `--accent-soft` + border + `--r-full`・欄の外枠は `--border-field`・hover で `--mute`・中の入力は枠なし' "$guide_md"; then
+    ok "guide: タグ欄の外枠は --border-field"
+else
+    ng "guide: タグ欄の外枠が --border-field であることの記述が無い"
+fi
 check_hits "C14 CSS レシピ: 行の中で編集させる入力欄の --mute は拾わない" '(input|textarea|select|fld)' "$FX/pass-input-row-edit-mute.html" nohit
 got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-row-edit.html")
 if [[ "$got" == 1 ]]; then

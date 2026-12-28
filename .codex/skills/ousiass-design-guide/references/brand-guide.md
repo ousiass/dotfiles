@@ -316,7 +316,7 @@ Don't: 装飾だけのループ・視差・大きな移動 / バウンス・ス�
 
 ## 7. P1 部品
 
-日付・時刻ピッカー（native-styled の `.fld`、カレンダーは popover・セル 32・今日 = `--accent`）/ ファイルアップロード・ドロップゾーン（破線 border・`--r-lg`・padding 24–28・ドラッグ中 `--accent-soft` + `--accent` 破線）/ 検索（左アイコン md・右クリア・候補は dropdown 相当 `--z-dropdown`）/ ページネーション（高さ 36・ピル `--r-pill`・現在 `--accent`）と「もっと見る」（無限スクロールの代わりに明示ボタン）/ ステップ・ウィザード（円 28・線 1px・完了 = `--accent` + ✓・現在ステップ名だけ SemiBold）/ アコーディオン（native `<details>`・summary SemiBold・body Regular `--mute`）/ 通知バッジ数（`--accent` 地 + `--bone` 字・11px Mono・min 18・99+ 可・ドットのみの未読も可）/ スライダー（§4「スライダー」。キーボード操作可）/ タグ入力（chips: `--accent-soft` + border + `--r-full`・入力は枠なし・Enter またはカンマで追加）。
+日付・時刻ピッカー（native-styled の `.fld`、カレンダーは popover・セル 32・今日 = `--accent`）/ ファイルアップロード・ドロップゾーン（破線 border・`--r-lg`・padding 24–28・ドラッグ中 `--accent-soft` + `--accent` 破線）/ 検索（左アイコン md・右クリア・候補は dropdown 相当 `--z-dropdown`）/ ページネーション（高さ 36・ピル `--r-pill`・現在 `--accent`）と「もっと見る」（無限スクロールの代わりに明示ボタン）/ ステップ・ウィザード（円 28・線 1px・完了 = `--accent` + ✓・現在ステップ名だけ SemiBold）/ アコーディオン（native `<details>`・summary SemiBold・body Regular `--mute`）/ 通知バッジ数（`--accent` 地 + `--bone` 字・11px Mono・min 18・99+ 可・ドットのみの未読も可）/ スライダー（§4「スライダー」。キーボード操作可）/ タグ入力（chips: `--accent-soft` + border + `--r-full`・欄の外枠は `--border-field`・hover で `--mute`・中の入力は枠なし・Enter またはカンマで追加）。
 
 ## 8. P2 部品
 
