@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# pr-flow のマージ。条件を全部確かめてから、通常のマージコミットでマージする。
+# pr-flow のマージとドラフト解除。条件を全部確かめてから、通常のマージコミットでマージする。
 #
-#   merge-pr.sh [--check] <PR> <HEAD_SHA>
+#   merge-pr.sh [--check|--ready] <PR> <HEAD_SHA>
 #
 # <HEAD_SHA> は呼び出し側が渡した、マージしてよい head（40 桁）。PR の headRefOid と一致しなければマージしない
 # （push で head が変わったときも同じ）。--check は条件を確かめるだけで、マージしない。
@@ -9,9 +9,13 @@
 # 確かめること: state が OPEN・ドラフトでない・コンフリクトなし（mergeable が MERGEABLE）・mergeStateStatus が CLEAN・
 # head が <HEAD_SHA> と同じ・CI の全チェックが成功（failure・pending があればマージしない。チェックが 0 件ならそのまま）。
 # マージは `gh pr merge <PR> --merge --match-head-commit <HEAD_SHA>` だけ（--squash・--rebase・--auto・--admin は使わない）。
+# --ready はマージせず、ドラフトを解除するだけ。条件は OPEN・head が同じ・コンフリクトなし・CI の全チェックが成功
+# （ドラフトと mergeStateStatus は見ない）。
 #
 # 出力と終了コード:
 #   0   --check で条件を満たした: `OK: PR #<n> head=<sha>`
+#   0   --ready でドラフトでなくなった: `READY: PR #<n> head=<sha>`（もともとドラフトでなければ末尾に `already`）
+#   11  --ready で解除を確かめられなかった: `STOP: <理由>`
 #   0   マージした: `MERGED: PR #<n> merge=<マージコミット> parents=<親 1>,<親 2>`
 #       （マージ直後にマージコミットを読めなかったときは `merge=unknown parents=unknown`。マージはされている）
 #   10  マージしない（条件を満たさない）: `STOP: <理由>`
@@ -23,15 +27,17 @@
 set -euo pipefail
 
 usage() {
-    echo "使い方: $0 [--check] <PR> <HEAD_SHA>" >&2
+    echo "使い方: $0 [--check|--ready] <PR> <HEAD_SHA>" >&2
     exit 2
 }
 
-check_only=0
-if [[ "${1:-}" == "--check" ]]; then
-    check_only=1
+mode=merge
+case "${1:-}" in
+--check | --ready)
+    mode="${1#--}"
     shift
-fi
+    ;;
+esac
 [[ $# -eq 2 ]] || usage
 pr="$1"
 sha="$2"
@@ -56,7 +62,7 @@ done
 field() { jq -r "$1" <<<"$view"; }
 
 [[ "$(field .state)" == "OPEN" ]] || stop "PR #$pr は OPEN でない（$(field .state)）"
-[[ "$(field .isDraft)" == "false" ]] || stop "PR #$pr はドラフト"
+[[ "$mode" == "ready" || "$(field .isDraft)" == "false" ]] || stop "PR #$pr はドラフト"
 actual="$(field .headRefOid)"
 [[ "$actual" == "$sha" ]] || stop "head が渡された SHA と違う（渡された: $sha / いまの PR: ${actual}）"
 case "$(field .mergeable)" in
@@ -64,7 +70,7 @@ MERGEABLE) ;;
 CONFLICTING) stop "コンフリクトがある" ;;
 *) stop "マージできるか分からない（mergeable=$(field .mergeable)）" ;;
 esac
-[[ "$(field .mergeStateStatus)" == "CLEAN" ]] || stop "マージできる状態でない（mergeStateStatus=$(field .mergeStateStatus)）"
+[[ "$mode" == "ready" || "$(field .mergeStateStatus)" == "CLEAN" ]] || stop "マージできる状態でない（mergeStateStatus=$(field .mergeStateStatus)）"
 
 # チェックの結果を ok / pending / fail に分ける（CheckRun と StatusContext の両方）
 checks="$(jq -r '[.statusCheckRollup[]?
@@ -79,8 +85,22 @@ pending="${checks#* }"
 [[ "$failed" -eq 0 ]] || stop "CI が失敗しているチェックが $failed 件ある"
 [[ "$pending" -eq 0 ]] || stop "CI が終わっていないチェックが $pending 件ある"
 
-if [[ "$check_only" -eq 1 ]]; then
+if [[ "$mode" == "check" ]]; then
     echo "OK: PR #$pr head=$sha"
+    exit 0
+fi
+
+if [[ "$mode" == "ready" ]]; then
+    if [[ "$(field .isDraft)" == "false" ]]; then
+        echo "READY: PR #$pr head=$sha already"
+        exit 0
+    fi
+    # gh の終了コードだけでは決めず、読み直して確かめる
+    gh pr ready "$pr" >&2 || echo "gh pr ready が失敗を返した" >&2
+    after="$(gh pr view "$pr" --json isDraft 2>/dev/null || true)"
+    [[ "$(jq -r '.isDraft' <<<"$after" 2>/dev/null || true)" == "false" ]] || stop "PR #$pr のドラフトを解除できたか確認できない" 11
+    "$(dirname "${BASH_SOURCE[0]}")/resume.sh" record-ready "$pr" "$sha"
+    echo "READY: PR #$pr head=$sha"
     exit 0
 fi
 
