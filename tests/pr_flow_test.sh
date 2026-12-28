@@ -489,7 +489,8 @@ for v in .claude/skills .codex/skills omp/skills; do
         'scripts/parse-args.sh <<'"'"'ARGS'"'"'' \
         'scripts/resume.sh check <PR> <--head の SHA>' \
         'scripts/resume.sh push <PR> <headRefName> <push 前の PR の head>' \
-        'scripts/merge-pr.sh --ready <PR> <いまの head>' \
+        'scripts/merge-pr.sh --ready <PR> <解除する head>' \
+        '`gh pr view` で読み直した `headRefOid` は渡さない' \
         '**レビュー・直し・push・コメント・ドラフト解除・マージのどれもしない**' \
         '**前回の結果や、会話に残っている値は使わない**' \
         'gh pr checks <PR> --required' \
