@@ -7,7 +7,7 @@
 
 本プロダクトの UI は Ousiass 共通デザインガイド（brand-guide）に準拠する。ガイドが正であり、本書は値を複製しない。
 
-- 正: https://ousiassllc.github.io/brand-guide/ （トークン可視化: https://ousiassllc.github.io/brand-guide/tokens-preview.html ）。該当節は `#typography`（見出し）・`#scrollbar`（スクロールバー）
+- 正: https://ousiassllc.github.io/brand-guide/ （トークン可視化: https://ousiassllc.github.io/brand-guide/tokens-preview.html ）。該当節は `#app-ui`（アプリ画面）・`#typography`（文字・見出し）・`#focus`・`#states`・`#scrollbar`（スクロールバー）
 - 参照した時点: <YYYY-MM-DD>（brand-guide `<コミット短縮 SHA>`）
 - ライト / ダークの両方に対応する
 - ガイドにない部品・値・モーションは使わない。必要なものは「ガイド未収載」に挙げ、ガイドへの追加を先に提案する
@@ -18,11 +18,11 @@
 
 | 区分 | 使うトークン | 使いどころ |
 |---|---|---|
-| 色（コア） | `--ink` `--bone` `--page`（Dark の地）`--mute` `--mute-on-soft` `--surface` `--row-hover` `--border` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`、主操作は `--accent`> |
-| フォーカス | `--focus` | フォーカスリング、フォームの focus のみ |
+| 色（コア） | `--ink` `--bone` `--page`（Dark の地）`--mute` `--mute-on-soft` `--surface` `--row-hover` `--surface-sel` `--border` `--line-soft` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`（枠なし）、主操作は `--accent`> |
+| フォーカス | `--focus` | フォーカスリング（入力系とボタン系で幅が違う。`#focus`） |
 | 状態色 | `--success` `--warning` `--danger` `--info` | <例: インラインアラート、ステータスピル> |
-| タイポ | サイズ `xs`〜`3xl` / Regular・SemiBold | <例: 本文 `base`。見出しのサイズは下の「見出し」表で役割ごとに決める。SemiBold は見出しとボタンのみ> |
-| 角丸・余白 | `--r-*` `--s-*` と間隔レシピ（`--gap-*` `--pad-card*`） | <例: カード `--r-lg` + `--pad-card`> |
+| タイポ | サイズ `xs`〜`3xl` / アプリ画面は `--app-title` `--app-section` `--app-item` `--app-body` `--app-desc` / Regular・SemiBold | <例: アプリ画面は 5 段、記事・LP は本文 `base`。見出しのサイズは下の「見出し」表で役割ごとに決める。SemiBold はアプリ画面以外では見出しとボタンのみ> |
+| 角丸・余白 | `--r-*` `--s-*` と間隔レシピ（`--gap-*` `--pad-card*`） | <例: カード `--r-card` + `--pad-card`、ボタン `--r-pill`> |
 | アイコン | Iconoir `--icon-sm` / `--icon-md` / `--icon-lg` | <例: ナビは 20、ボタン内は 16> |
 | モーション | `--motion-*` `--ease-*` | <例: モーダル出現は `--motion-slow`、フェードイン `--motion-fade-in`> |
 | レイアウト | `--bp-*` `--z-*` | <例: ドロワーは `--z-drawer`> |
@@ -31,12 +31,14 @@
 
 ### 見出し
 
-見出しタグ（文書の意味構造）と表示サイズ（視覚的な役割）は独立に指定する。タグごとにサイズを固定しない。H1 は必須ではなく、H1 なしで h3 / h4 から始める画面（既存シェルへの埋め込みなど）も書いてよい。サイズはスケールのトークン名で書き、役割クラスで指定する。
+見出しタグ（文書の意味構造）と表示サイズ（視覚的な役割）は独立に指定する。タグごとにサイズを固定しない。H1 は必須ではなく、H1 なしで h3 / h4 から始める画面（既存シェルへの埋め込みなど）も書いてよい。サイズはスケールのトークン名（アプリ画面は 5 段の `--app-*`）で書き、役割クラスで指定する。
 
 | 役割 | 見出しタグ（意味構造） | サイズ（スケールのトークン） | 指定方法 |
 |---|---|---|---|
 | <例: ページ見出し> | <例: h3（既存シェル内のため H1 なし）> | <例: `xl`> | <例: 役割クラス `.page-title`> |
 | <例: セクション見出し> | <例: h4> | <例: `lg`> | <例: 役割クラス `.section-title`> |
+| <例: アプリ画面のページ見出し> | <例: h1> | <例: `--app-title`（22 / 600）> | <例: 役割クラス `.pg-t`> |
+| <例: アプリ画面のカードの題> | <例: h2> | <例: `--app-section`（16 / 600）> | <例: 役割クラス `.cd-t`> |
 
 - H1 の有無・開始レベル: <例: シェルが H1 を持つため本画面は h3 から。／ H1 あり>
 - 階層を飛ばす箇所: <無ければ「なし」。あれば文脈上の理由>
