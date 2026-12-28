@@ -4,12 +4,12 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `f9e28d2`（フル SHA `f9e28d2a6518547c4e4a053b852cdf7759be45e0`。brand-guide main、PR #106 のマージコミット）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページ（`#scrollbar` `#typography`）の記載。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値。PR #106 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）・状態色ピルの枠 40%・Nefos 製品の枠つきアイコン共通枠・日本語の行長・無効状態の補助テキスト。アプリ UI の文字 5 段・角丸と余白・枠なしのカード・フォーカスリング・部品の状態は `a62ffb8` の `#app-ui` `#typography` `#focus` `#states` の公開値
+- 要約の取り込み時点: `151d515`（フル SHA `151d5158e6e385cd3de35bbcadfc1eb865937a86`。brand-guide main、PR #108 のマージコミット）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページ（`#scrollbar` `#typography`）の記載。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値。PR #106 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）・状態色ピルの枠 40%・Nefos 製品の枠つきアイコン共通枠・日本語の行長・無効状態の補助テキスト。アプリ UI の文字 5 段・角丸と余白・枠なしのカード・フォーカスリング・部品の状態は `a62ffb8` の `#app-ui` `#typography` `#focus` `#states` の公開値。PR #108 の反映: 入力欄専用の枠トークン `--border-field`・`--border` はページの区切りだけ・入力欄の状態（選択中・ホバー中の行の上に置かない決まりを含む）
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
   - アプリ画面・フォーカス・部品の状態: `index.html#app-ui` / `#typography` / `#focus` / `#states`（tokens-preview の表説明「本文 15・行ホバー `--surface-sel`」とソート見出し「SemiBold 12」は `#app-ui` と食い違う。`#app-ui` が正）
-  - ソース: https://github.com/ousiassllc/brand-guide/blob/f9e28d2a6518547c4e4a053b852cdf7759be45e0/index.html ・ `.../tokens-preview.html`（同じ SHA）
+  - ソース: https://github.com/ousiassllc/brand-guide/blob/151d5158e6e385cd3de35bbcadfc1eb865937a86/index.html ・ `.../tokens-preview.html`（同じ SHA）
 - ガイドの README は「確定（2026-11-05）」と表記している（一部は推奨案）。値の確定状況はページ上の表記が正
 
 全プロダクト共通。ライト / ダークの両方が必須。UI はほぼ無彩色で、静かで余白の多い画面を基本にする。
@@ -28,7 +28,8 @@
 | `--surface` | `#ffffff` | `#1c1c1a` | カード・パネル（不透明） |
 | `--row-hover` | `#f5f5f4` | `#262624` | 行の形の選択肢（一覧・表の行・フォルダ選択・スキル選択）のホバー |
 | `--surface-sel` | `#ebebea` | `#2a2a2a` | 選択中の項目・静かなボタン・入れ子パネル・インラインアラートの面 |
-| `--border` | `#e7e7e5` | `#2a2a2a` | 入力欄の枠・ページの区切り（カード・表・サブナビ・バナーには使わない） |
+| `--border` | `#e7e7e5` | `#2a2a2a` | ページの区切り（入力欄・カード・表・サブナビ・バナーには使わない） |
+| `--border-field` | `#86868a` | `#6b6b6e` | 入力欄（検索・テキスト・テキストエリア・select）の枠。Light 白3.63/bone3.32/選択地3.04、Dark surface3.21/地3.63 ![--border-field の色見本](border-field-swatch.svg) |
 | `--line-soft` | `color-mix(in srgb, var(--accent) 6%, transparent)` | 同左 | 表・一覧の行区切り、浮かぶ面（モーダル・ドロップダウン・ポップオーバー・スナックバー）の 1px 枠 |
 | `--surface-border` | （なし。Light は枠なし） | `rgba(255, 255, 255, .08)` | Dark の不透明の面（ターミナル・ログ・コード・長い表・メール本文など文字がびっしり詰まった面と、白い中身の上のモーダル。塗りは `--surface` `#1c1c1a` のまま）の縁。ガラスの縁（`rgba(255, 255, 255, 0.18)`）・ソフトガラスの縁（`.10`）より弱い。行には付けない |
 | `--surface-highlight` | （なし。Light は変更なし） | `rgba(255, 255, 255, .04)` | 同じ面の上辺のハイライト（`box-shadow: inset 0 1px 0 var(--surface-highlight)`） |
@@ -38,6 +39,11 @@
 | `--accent` | `#050505` | `#f5f5f4` | 主ボタン・リンク・選択状態（インク色そのもの） |
 | `--accent-soft` | `#e7e7e5` | `#2a2a2a` | 行の選択中（Dark は `#2a2a2a`）。二次ボタン・ドロップダウン項目など単体コントロールのホバーも `--accent-soft` |
 | `--focus` | `#4a72d0` | `#60a5fa` | フォーカスリング（プリズム blue を薄く借用） |
+
+```css
+:root{--border-field:#86868a}
+[data-theme=dark]{--border-field:#6b6b6e}
+```
 
 `--mute` は Light / Dark で値が異なる。キャプション・補助用。通常テキストとして AA 4.5:1（`--bone` / `--surface` 上）を満たす。`--accent-soft`（ホバー・選択）の上、Dark の `--row-hover` `#262624` の上の補助文字は `--ink` か `--mute-on-soft` にする。Light の `--surface-sel` の上の 13px の補助文字も `--mute-on-soft`（`--mute` は 4.45:1）。`--mute` のまま置かない（`--accent-soft` 上は Light 4.29:1 / Dark 4.22:1、Dark の `--row-hover` 上は 4.46:1 で AA に届かない）。`--mute-on-soft` の定義は `color-mix(in srgb, var(--mute) 85%, var(--ink))`（新しい HEX は作らない。目安は Light `#5c5c5e` / Dark `#9c9c9f`。公開ページ `index.html#soft-ripple`）。`--bone` / `--surface` 上の通常の `--mute` は変えない。
 
@@ -218,7 +224,7 @@
 
 ### 線と影
 
-- 既定: `--stroke` = `1px solid var(--border)`（入力欄の枠・ページの区切り）
+- 既定: `--stroke` = `1px solid var(--border)`（ページの区切り。入力欄の枠は `--border-field`）
 - Light のカード・表・サブナビ・バナーに 1px の枠線を使わない（面の明るさ差で分ける）。表の行区切りは `--line-soft` か余白。カードの題の下・フォームのグループの上に線を引かない（項目のあいだ 16、まとまりのあいだ 24）。例外は入力欄の枠・focus の輪・danger の枠 40%。浮かぶ面（モーダル・ドロップダウン・ポップオーバー・スナックバー）は 1px `--line-soft`（Dark のアプリ UI はガラスの値）
 - 強調: `1px var(--mute)`（チェックボックス外枠など）
 - 空状態・ドロップ領域: `1px dashed`
@@ -239,9 +245,10 @@
 
 ## 4. UI 部品（基本）
 
-- **フォーム**: 入力 高さ 40 / padding 12 / `--r-md` / 1px `--border` / `--surface` 地。textarea・select（ネイティブを同じ見た目に）・チェックボックス（18px・`--r-sm`・外枠 `--mute`）・ラジオ・スイッチ（下記「スイッチ」）・スライダー（下記「スライダー」）。エラーは入力下に文言。無効は opacity .4（`.5` は使わない）
+- **フォーム**: 入力 高さ 40 / padding 12 / `--r-md` / 1px `--border-field` / `--surface` 地。textarea・select（ネイティブを同じ見た目に）・チェックボックス（18px・`--r-sm`・外枠 `--mute`）・ラジオ・スイッチ（下記「スイッチ」）・スライダー（下記「スライダー」）。エラーは入力下に文言。無効は opacity .4（`.5` は使わない）
 - **ボタン**: ピル（`--r-pill`）。主（`--accent` の塗り・`--bone` 字）/ それ以外（`--surface-sel` の静かなピル・枠なし）/ ゴースト（透明・文字 `--ink`・hover `--surface-sel`）/ 危険（`--danger` の文字と枠 45%・hover 10%）。SemiBold。小は高さ 32。disabled は opacity .4（メニュー項目も同じ）。loading は寸法維持・薄くしない・ラベル透明＋中央スピナー・`aria-busy="true"`・クリック無効。テキストリンクは Regular・下線 `--mute`
 - **無効状態の補助テキスト**（説明・理由・ヒント）: 地に対して 2.5:1 以上。opacity を重ねず `--mute` のまま出す
+- **入力欄の状態**: 枠 `--border-field`、hover で `--mute`、focus-visible は `--focus` リング、エラーは枠 `--danger`、disabled は .4。入力欄は選択中・ホバー中の行の上に置かない。行の中で編集させるときだけ、枠を --mute にする（#2a2a2a 上で 4.22:1）
 - **進捗**: track `--accent-soft` / fill `--accent` / 6px / `--r-full`。スピナーは 20px・2px（track `--accent-soft`・先端 `--accent`）
 - **ステータスピル**: 完了・保留・エラー・情報は状態色の細枠＋薄い地。下書きなど状態色を持たないものは中立ピル（§1）。文言必須
 - **インラインアラート**: お知らせ / 成功 / 注意 / エラーの 4 種。アイコン＋見出し＋本文（題なしも可）。地 `--surface-sel`・角 16（`--r-card`）・padding 12×16。状態色は先頭のアイコンか丸だけで、左の帯は使わない。danger だけ枠 40%。出現はフェードイン 320ms、消去はフェードアウト 240ms
@@ -309,7 +316,7 @@ Don't: 装飾だけのループ・視差・大きな移動 / バウンス・ス�
 
 ## 7. P1 部品
 
-日付・時刻ピッカー（native-styled の `.fld`、カレンダーは popover・セル 32・今日 = `--accent`）/ ファイルアップロード・ドロップゾーン（破線 border・`--r-lg`・padding 24–28・ドラッグ中 `--accent-soft` + `--accent` 破線）/ 検索（左アイコン md・右クリア・候補は dropdown 相当 `--z-dropdown`）/ ページネーション（高さ 36・ピル `--r-pill`・現在 `--accent`）と「もっと見る」（無限スクロールの代わりに明示ボタン）/ ステップ・ウィザード（円 28・線 1px・完了 = `--accent` + ✓・現在ステップ名だけ SemiBold）/ アコーディオン（native `<details>`・summary SemiBold・body Regular `--mute`）/ 通知バッジ数（`--accent` 地 + `--bone` 字・11px Mono・min 18・99+ 可・ドットのみの未読も可）/ スライダー（§4「スライダー」。キーボード操作可）/ タグ入力（chips: `--accent-soft` + border + `--r-full`・入力は枠なし・Enter またはカンマで追加）。
+日付・時刻ピッカー（native-styled の `.fld`、カレンダーは popover・セル 32・今日 = `--accent`）/ ファイルアップロード・ドロップゾーン（破線 border・`--r-lg`・padding 24–28・ドラッグ中 `--accent-soft` + `--accent` 破線）/ 検索（左アイコン md・右クリア・候補は dropdown 相当 `--z-dropdown`）/ ページネーション（高さ 36・ピル `--r-pill`・現在 `--accent`）と「もっと見る」（無限スクロールの代わりに明示ボタン）/ ステップ・ウィザード（円 28・線 1px・完了 = `--accent` + ✓・現在ステップ名だけ SemiBold）/ アコーディオン（native `<details>`・summary SemiBold・body Regular `--mute`）/ 通知バッジ数（`--accent` 地 + `--bone` 字・11px Mono・min 18・99+ 可・ドットのみの未読も可）/ スライダー（§4「スライダー」。キーボード操作可）/ タグ入力（chips: `--accent-soft` + border + `--r-full`・欄の外枠は `--border-field`・hover で `--mute`・中の入力は枠なし・Enter またはカンマで追加）。
 
 ## 8. P2 部品
 

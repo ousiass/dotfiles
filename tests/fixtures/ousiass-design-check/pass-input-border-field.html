@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><style>
+/* 準拠の見本: 入力欄の枠は --border-field、ページの区切りは --border のまま */
+:root{--border:#e7e7e5;--border-field:#86868a;--stroke:1px solid var(--border);--mute:#6b6b6e;--focus:#4a72d0;--danger:#7a4545}
+[data-theme=dark]{--border:#2a2a2a;--border-field:#6b6b6e;--mute:#8b8b8e;--focus:#60a5fa;--danger:#c49a9a}
+@media print{:root{--border-field:#86868a}[data-theme=dark]{--border-field:#6b6b6e}}
+input{height:40px;border:1px solid var(--border-field)}
+textarea{border:1px solid var(--border-field);border-radius:8px}
+.form select{border-color:var(--border-field)}
+.search-field{display:flex;border:1px solid var(--border-field)}
+.fld{border:1px solid var(--border-field)}
+.text-input{border:1px solid var(--border-field)}
+[type="email"]{border:1px solid var(--border-field)}
+[type=tel]{border-color:var(--border-field)}
+.note textarea{border-block-end:1px solid var(--border-field)}
+.form-select{border:1px solid var(--color-border-field)}
+.tags{display:flex;flex-wrap:wrap;border:1px solid var(--border-field)}
+.selected{border:1px solid var(--border)}
+.row{user-select:none;border-block-end:1px solid var(--color-border)}
+input:hover,textarea:hover,select:hover{border-color:var(--mute)}
+input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--focus);outline-offset:-1px;border-color:var(--focus)}
+input[aria-invalid=true]{border-color:var(--danger)}
+input:disabled,textarea:disabled,select:disabled{opacity:.4}
+/* ページの区切り（入力欄ではない） */
+.topnav{user-select:none;border-bottom:1px solid var(--border)}
+[aria-selected=true]{border-bottom:var(--stroke)}
+.page-divider{border-top:1px solid var(--border)}
+</style></head><body>
+<nav class="topnav">メニュー</nav>
+<input type="text" aria-label="名前">
+<textarea aria-label="本文"></textarea>
+<div class="form"><select aria-label="種類"><option>A</option></select></div>
+<label class="search-field">検索</label>
+<input class="rounded-md border border-border-field" type="search" aria-label="検索"><hr class="border-t border-border">
+</body></html>
