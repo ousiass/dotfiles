@@ -15,12 +15,13 @@ CC BY 4.0 に従い、作者・ライセンス・出典・変更点をここに�
 
 ## 変更点
 
-- 上流の `skills/unslop/` 配下のファイルは **1 バイトも変えていない**（`SKILL.md`・`agents/`・`references/`・`scripts/`）。
-- この `NOTICE.md` だけを追加した。
+- `SKILL.md` の作者表示の段落の直後に、次の 1 文を足した（2026-12-28）: 「Ousiass 製品では brand-guide（https://ousiassllc.github.io/brand-guide/ 、`ousiass-design-guide` スキル）を優先する。」
+- それ以外の上流の `skills/unslop/` 配下のファイル（`SKILL.md` のほかの部分・`agents/`・`references/`・`scripts/`）は **1 バイトも変えていない**。
+- この `NOTICE.md` を追加した。
 
 ## 更新のしかた
 
-上流の新しいコミットを取り込むときは、`skills/unslop/` を丸ごと置き換え、この表のコミットと取り込み日を更新する。
+上流の新しいコミットを取り込むときは、`skills/unslop/` を丸ごと置き換え、「変更点」の 1 文を `SKILL.md` に足し直してから、この表のコミットと取り込み日を更新する。
 `SKILL.md` 冒頭にも作者表示があるので、消さずに残すこと（CC BY 4.0 の表示条件）。
 
 ## 任意の依存（dotfiles は入れない）

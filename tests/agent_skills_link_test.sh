@@ -77,6 +77,8 @@ phys() { (cd -P "$1" 2>/dev/null && pwd -P); }
 real_unslop="$(phys "$DOTFILES_DIR/.agents/skills/unslop")"
 check_true "取り込み済みの実体がある（.agents/skills/unslop/SKILL.md）" test -f "$DOTFILES_DIR/.agents/skills/unslop/SKILL.md"
 check_match "SKILL.md の name が unslop" "name: unslop" "$(cat "$DOTFILES_DIR/.agents/skills/unslop/SKILL.md")"
+# 上流を丸ごと置き換えて取り込み直すと消えるので固定する（NOTICE.md の変更点）
+check_match "SKILL.md に Ousiass 製品では brand-guide を優先する一文がある" "Ousiass 製品では brand-guide" "$(cat "$DOTFILES_DIR/.agents/skills/unslop/SKILL.md")"
 
 # --- 初回: すべての読み場所が実体 1 か所に解決される -----------------------------------
 home="$(new_home h1)"

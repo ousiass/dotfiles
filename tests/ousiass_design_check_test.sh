@@ -60,6 +60,14 @@ else
     ng "基準 SHA が不一致または取得不可 (guide=$guide_sha/$guide_full check=$check_sha/$check_full)"
 fi
 
+# SHA を上げたときにソースのリンクだけ古いまま残らないようにする。
+link_shas=$(grep -oE 'brand-guide/blob/[0-9a-f]+' "$DOTFILES_DIR/.claude/skills/ousiass-design-guide/references/brand-guide.md" | sort -u)
+if [[ "$link_shas" == "brand-guide/blob/$guide_full" ]]; then
+    ok "guide のソースのリンクは基準の 40 桁 SHA を指す"
+else
+    ng "guide のソースのリンクが基準 SHA ($guide_full) と違う: $link_shas"
+fi
+
 # --- 3. 検出レシピ（rg → grep -E へ機械的に読み替えて実行）---
 # check-criteria.md のコードブロックから、C8〜C13 以降（T6〜T9 / B を含む）の行だけを取り出す。
 recipes=$(awk '/^# C8〜C13/{f=1} /^```$/{f=0} f && /^rg /' "$CRITERIA")
@@ -216,8 +224,8 @@ else
 fi
 # C11: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface。濃さを上げる・縁取り・スクリムは不可。白い下地の上のガラスは --ink 2.74:1
 c11_row=$(grep -m1 '^| C11 |' "$CRITERIA")
-white_sentence='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない'
-if [[ "$c11_row" == *'**浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする**'* \
+white_sentence='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする。白い内容の上のモーダルと同じ扱い。ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、はしない'
+if [[ "$c11_row" == *'**浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）の下が写真・映像・白い資料になりうる画面では、その部品を不透明の `--surface` `#1c1c1a`（縁 `--surface-border`・ハイライト `--surface-highlight`）にする**'* \
     && "$c11_row" == *'ガラスの濃さを上げる・縁取りを足す・スクリムを敷く、で逃げるのは指摘'* && "$c11_row" == *'2.74:1'* ]] \
     && grep -qF -- "$white_sentence" "$GUIDE_MD" && grep -qF -- '`--ink` は `#1c1c1a` の上で 17.07:1' "$GUIDE_MD"; then
     ok "C11・guide 要約: 下が写真・映像・白い資料になりうる浮かぶガラスは不透明の --surface（濃さを上げる・縁取り・スクリムは不可）・白い下地の上は --ink 2.74:1"
@@ -283,7 +291,7 @@ fi
 if grep -qF '| `--page` | （なし。Light は `--bone`） | `#0e0e0e` |' "$guide_md" \
     && grep -qF '| `--bone` | `#f5f5f4` | `#141413` |' "$guide_md" \
     && grep -qF '| `--surface` | `#ffffff` | `#1c1c1a` |' "$guide_md" \
-    && grep -qF '| `--row-hover` | （変更なし） | `#262624` |' "$guide_md" \
+    && grep -qF '| `--row-hover` | `#f5f5f4` | `#262624` |' "$guide_md" \
     && grep -qF '`--accent-soft` ダーク `#2a2a2a`' "$guide_md"; then
     ok "guide: --page #0e0e0e・--bone Dark #141413・--surface #1c1c1a・--row-hover #262624・選択中 #2a2a2a"
 else
@@ -370,6 +378,101 @@ if [[ "$soft_contrast" == "#1a1a19 17.42 5.13 5.24" ]] \
     ok "guide: ソフトガラス .55 の上のコントラスト（光の中心 #212121 の合成後 #1a1a19 で --ink 17.42:1 ≥ 7・--mute 5.13:1 ≥ 4.5・選択行 #2a2a2a の上の --mute-on-soft 5.24:1 ≥ 4.5）が計算と一致"
 else
     ng "guide: ソフトガラス上のコントラスト（計算: ${soft_contrast}）が guide の記述と一致しない、または --ink 7:1・--mute 4.5:1 に届かない"
+fi
+
+# --- 5. アプリ画面（文字 5 段・形・枠・フォーカス・無効）---
+# 候補レシピは、ガイドどおりのアプリ画面では 0 件、旧値の画面では拾う
+for spec in '1[0127-9]|アプリ画面の 5 段の外の px・700 以上' '(button|\.btn)|ピルでないボタン角' '(card|table|subnav|banner)|カード・表の 1px 枠' 'var\(--ring\)|--ring だけのフォーカス指定' 'disabled[^{}]*|disabled の opacity .5'; do
+    marker=${spec%|*} label=${spec##*|}
+    check_hits "アプリ画面レシピ: ガイドどおりの画面は拾わない（${label}）" "$marker" "$FX/pass-app-type-steps.html"   nohit
+    check_hits "アプリ画面レシピ: 旧値の画面を拾う（${label}）"             "$marker" "$FX/finding-app-legacy.html"     hit
+done
+
+# 基準の行: 名前の行 $1 に、残りの断片がすべて含まれること
+row_has() {
+    local id="$1" row part
+    shift
+    row=$(grep -m1 "^| $id |" "$CRITERIA")
+    for part in "$@"; do
+        if [[ "$row" != *"$part"* ]]; then ng "$id の行に $part が無い"; return; fi
+    done
+    ok "$id の行に指定の値がある"
+}
+row_has T3 '22px / 600' '16px / 600' '15px / 600' '14px / 400' '13px / 400'
+if grep -m1 '^| T3 |' "$CRITERIA" | grep -qF '13px、15px'; then
+    ng "T3: アプリ画面で準拠の 13px、15px を違反例にしている"
+else
+    ok "T3: 13px、15px を違反例にしていない"
+fi
+row_has C3 '`2px solid`' '`3px solid`' '`outline-offset: -1px`'
+row_has S1 '16px' 'ピル' '`999px`'
+row_has S3 '枠なし' '`--line-soft`'
+row_has O7 '`--surface-sel`' 'opacity .4' '`aria-busy="true"`' '2.5:1'
+row_has O10 '36×20' '`3px solid var(--focus)`' 'base 16'
+row_has I3 '`#1c1c1a`' '23.5%' '`rgba(255, 255, 255, 0.18)`'
+row_has T4 '35〜45 字'
+if grep -qF '| ページタイトル | 22px / 600 |' "$guide_md" && grep -qF '| 節・カードの題 | 16px / 600 |' "$guide_md" \
+    && grep -qF '| 項目名・ナビ・ボタン | 15px / 600 |' "$guide_md" && grep -qF '| 本文 | 14px / 400 |' "$guide_md" \
+    && grep -qF '| 説明・チップ・表の見出し | 13px / 400 |' "$guide_md"; then
+    ok "guide: アプリ画面の文字 5 段の表がある"
+else
+    ng "guide: アプリ画面の文字 5 段の表が無い"
+fi
+
+# 白い資料・写真・映像の上で不透明にする浮かぶガラスの一覧には、フローティングツールバーも入る（brand-guide PR #106）。
+# guide の「ガラス」と「ソフトガラスと不透明」の 2 か所・C10 の違反例・C11 の検出レシピの注記。
+# 浮かぶガラスそのものの列挙（三段の説明・検出レシピ・SKILL.md の要約）にも入る。抜けるとツールバーのガラスを C13 の違反にする。
+missing_toolbar=$(grep -HnE 'モーダル・トースト($|[^・])|モーダルとトーストは' "$guide_md" "$CRITERIA" \
+    "$DOTFILES_DIR"/.claude/skills/ousiass-design-{guide,check}/SKILL.md \
+    "$DOTFILES_DIR"/.codex/skills/ousiass-design-{guide,check}/SKILL.md | grep -vF -e '要約の取り込み時点' | cut -d: -f1,2)
+if [[ -z "$missing_toolbar" ]]; then
+    ok "浮かぶガラスの列挙はどれもフローティングツールバーまで挙げる"
+else
+    ng "浮かぶガラスの列挙にフローティングツールバーが無い: $missing_toolbar"
+fi
+opaque_list='浮かぶガラス（ポップオーバー・トースト・上のバー・ナビ・フローティングツールバー）'
+recipe_note=$(grep -m1 '^# ↑ C11 の候補' "$CRITERIA")
+c10_row=$(grep -m1 '^| C10 |' "$CRITERIA")
+if [[ "$(grep -cF -- "$opaque_list" "$guide_md")" == 2 && "$recipe_note" == *"$opaque_list"* \
+    && "$c10_row" == *'写真・映像・白い資料の上のポップオーバー・トースト・上のバー・ナビ・フローティングツールバーがガラスのまま'* ]]; then
+    ok "guide・C10・C11 レシピ: 不透明にする浮かぶガラスの一覧にフローティングツールバーがある"
+else
+    ng "guide・C10・C11 レシピ: 不透明にする浮かぶガラスの一覧にフローティングツールバーが無い"
+fi
+# 「不透明は文字が詰まった面だけ」には、白い資料などの上に浮かぶものは例外、が併記される。
+opaque_exception='下が写真・映像・白い資料になりうる画面で浮かぶものは例外で、不透明'
+for id in C10 C13; do row_has "$id" "$opaque_exception"; done
+for runtime in .claude .codex; do
+    if grep -qF "不透明は文字がびっしり詰まった面だけ（${opaque_exception}）" "$DOTFILES_DIR/$runtime/skills/ousiass-design-check/SKILL.md"; then
+        ok "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外がある"
+    else
+        ng "$runtime の check SKILL.md: 不透明の要約に浮かぶものの例外が無い"
+    fi
+done
+# 見出し: サイズはアプリ画面なら 5 段。仕様テンプレの見出し例に 5 段のトークンがある。行間・行長は「行間と行長」の節にまとめる。
+# macOS の awk は UTF-8 ロケールだと == を照合順で比べ、別の日本語見出しが一致しうるので、LC_ALL=C でバイト比較にする。
+section() { LC_ALL=C awk -v h="### $1" '$0 == h {f=1; next} /^##/ {f=0} f' "$guide_md"; }
+# pipefail 下で grep -q へ直接つなぐと、早期終了の SIGPIPE で偽 FAIL になりうるので、いったん変数に取る。
+size_section=$(section '見出しタグと表示サイズ（独立して指定する）')
+if [[ "$size_section" == *'アプリ画面は 5 段（22/16/15/14/13）'* ]]; then
+    ok "guide: 見出しのサイズの説明にアプリ画面の 5 段がある"
+else
+    ng "guide: 見出しのサイズの説明にアプリ画面の 5 段が無い"
+fi
+spec_md="$DOTFILES_DIR/.claude/skills/ousiass-design-guide/templates/spec-section.md"
+if grep -qE '^\| <例: [^|]+> \|[^|]+\| <例: `--app-title`' "$spec_md" \
+    && grep -qE '^\| <例: [^|]+> \|[^|]+\| <例: `--app-section`' "$spec_md"; then
+    ok "仕様テンプレ: 見出しの例に --app-title・--app-section がある"
+else
+    ng "仕様テンプレ: 見出しの例に --app-title・--app-section が無い"
+fi
+leading=$(section '行間と行長')
+weight=$(section 'ウェイト')
+if [[ "$leading" == *'行間 1.8 前後'* && "$leading" == *'全角 35〜45 字'* \
+    && -n "$weight" && "$weight" != *'行間 1.8'* && "$weight" != *'行長'* ]]; then
+    ok "guide: 行間・行長は「行間と行長」の節にあり、ウェイトの節には無い"
+else
+    ng "guide: 行間・行長が「行間と行長」の節にまとまっていない"
 fi
 
 if [[ $fail -ne 0 ]]; then
