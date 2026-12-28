@@ -4,13 +4,12 @@
 
 - 公開ページ: https://ousiassllc.github.io/brand-guide/ （トークン可視化: `tokens-preview.html`）
 - リポジトリ: `ousiassllc/brand-guide`
-- 要約の取り込み時点: `f9e28d2`（フル SHA `f9e28d2a6518547c4e4a053b852cdf7759be45e0`。brand-guide main、PR #106 のマージコミット）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページ（`#scrollbar` `#typography`）の記載。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値。PR #106 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）・状態色ピルの枠 40%・Nefos 製品の枠つきアイコン共通枠・日本語の行長・無効状態の補助テキスト。アプリ UI の文字 5 段・角丸と余白・枠なしのカード・フォーカスリング・部品の状態は `a62ffb8` の `#app-ui` `#typography` `#focus` `#states` の公開値
-- `--border-field`・`--border` の用途・入力欄の状態の 3 点は、固定 SHA より先に反映した brand-guide の次の変更。固定 SHA / 公開ページの記載（入力欄の枠が `--border`）と食い違う間は、この 3 点は本要約が正
+- 要約の取り込み時点: `151d515`（フル SHA `151d5158e6e385cd3de35bbcadfc1eb865937a86`。brand-guide main、PR #108 のマージコミット）。反映範囲は、既存要約の `622ea73` 時点に加え、見出しタグと表示サイズの分離（§2）、`--mute` の Light/Dark 分離（§1）、スクロールバー（§10）。ダーク背景（純黒 #000 を使わない）・スイッチ・スライダーも反映済み。ダークのページ背景（インク `--page` `#0e0e0e` の上に光・フェード・粒を重ねる）とガラス（ナビ・上のバー・ポップオーバー・モーダル・トースト）は brand-guide `ff36156` の「4. ダークのページ背景とガラス」の公開値に合わせた。`--mute-on-soft`（`#soft-ripple`）と Dark の `--shadow-modal`（`#layers`）も同 `ff36156` の公開値で、ページ全体のスクロールバー（§10）と等幅の主コンテンツの最小 14px（§2）は公開ページ（`#scrollbar` `#typography`）の記載。不透明面（`--surface` `--row-hover` `--accent-soft`）は `ff36156` の公開値。Dark の面の三段のうち、ソフトガラス `--surface-soft` / `--surface-soft-border` / `--surface-soft-highlight` と不透明の面の縁 `--surface-border` / `--surface-highlight` は `ff36156` の公開値。PR #106 の反映: Dark のトースト（静止見本を含む）はガラス・下が写真・映像・白い資料になりうる浮かぶガラスは不透明の `--surface`・中立のステータスピル（`.pill.neu`）・状態色ピルの枠 40%・Nefos 製品の枠つきアイコン共通枠・日本語の行長・無効状態の補助テキスト。アプリ UI の文字 5 段・角丸と余白・枠なしのカード・フォーカスリング・部品の状態は `a62ffb8` の `#app-ui` `#typography` `#focus` `#states` の公開値。PR #108 の反映: 入力欄専用の枠トークン `--border-field`・`--border` はページの区切りだけ・入力欄の状態（選択中・ホバー中の行の上に置かない決まりを含む）
 - 固定 SHA の正本（食い違ったら正本が優先）:
   - 文字・見出し: `index.html#typography` / `tokens-preview.html#heading-compact`
   - スクロールバー: `index.html#scrollbar` / `tokens-preview.html#scrollbar`
   - アプリ画面・フォーカス・部品の状態: `index.html#app-ui` / `#typography` / `#focus` / `#states`（tokens-preview の表説明「本文 15・行ホバー `--surface-sel`」とソート見出し「SemiBold 12」は `#app-ui` と食い違う。`#app-ui` が正）
-  - ソース: https://github.com/ousiassllc/brand-guide/blob/f9e28d2a6518547c4e4a053b852cdf7759be45e0/index.html ・ `.../tokens-preview.html`（同じ SHA）
+  - ソース: https://github.com/ousiassllc/brand-guide/blob/151d5158e6e385cd3de35bbcadfc1eb865937a86/index.html ・ `.../tokens-preview.html`（同じ SHA）
 - ガイドの README は「確定（2026-11-05）」と表記している（一部は推奨案）。値の確定状況はページ上の表記が正
 
 全プロダクト共通。ライト / ダークの両方が必須。UI はほぼ無彩色で、静かで余白の多い画面を基本にする。

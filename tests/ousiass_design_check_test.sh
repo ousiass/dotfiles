@@ -560,25 +560,21 @@ else
     ok "--border を入力欄の枠とする旧記述が無い"
 fi
 
-# 「食い違ったらガイドが正」の例外（公開ページが追いつくまでの 3 点）
-exception='`--border-field`・`--border` の用途・入力欄の状態の 3 点は公開ページが追いつくまで要約が正（`references/brand-guide.md` 冒頭）'
-for skill in "$DOTFILES_DIR"/.{claude,codex}/skills/ousiass-design-{guide,check}/SKILL.md; do
-    if grep -qF -- "$exception" "$skill"; then
-        ok "例外の 1 文がある: ${skill#"$DOTFILES_DIR"/}"
-    else
-        ng "例外の 1 文が無い: ${skill#"$DOTFILES_DIR"/}"
-    fi
-done
+# 固定 SHA は入力欄の枠 --border-field を持つ版（brand-guide PR #108 のマージコミット）。
+# 古い版に戻ると、下の「例外なしでガイドが正」が C14・O7 と食い違う。
+border_field_pin=151d5158e6e385cd3de35bbcadfc1eb865937a86
+if [[ "$guide_full" == "$border_field_pin" && "$check_full" == "$border_field_pin" ]]; then
+    ok "基準の固定 SHA は --border-field を持つ brand-guide PR #108 のマージコミット"
+else
+    ng "基準の固定 SHA が brand-guide PR #108 のマージコミットでない (guide=$guide_full check=$check_full)"
+fi
 
-# guide の手順 1（公開ページとの突き合わせ）でも、例外の 3 点は要約を優先する
-for runtime in .claude .codex; do
-    step=$(grep -m1 '違いがあればガイドを優先' "$DOTFILES_DIR/$runtime/skills/ousiass-design-guide/SKILL.md")
-    if [[ "$step" == *'ただし冒頭の例外の 3 点は要約を優先する'* ]]; then
-        ok "$runtime の guide SKILL.md: 手順 1 に例外の 3 点がある"
-    else
-        ng "$runtime の guide SKILL.md: 手順 1 が例外の 3 点と矛盾する"
-    fi
-done
+# 固定 SHA と公開ページに --border-field があるので、要約をガイドより優先する例外は残さない
+if stale=$(grep -rnE '追いつくまで|より先に反映|例外の 3 点' "$DOTFILES_DIR"/.{claude,codex}/skills/ousiass-design-*); then
+    ng "公開ページより要約を正とする例外の注記が残っている: $(printf '%s' "$stale" | cut -d: -f1,2 | tr '\n' ' ')"
+else
+    ok "公開ページより要約を正とする例外の注記が無い"
+fi
 
 if [[ $fail -ne 0 ]]; then
     echo "ousiass design check のテストに失敗した" >&2
