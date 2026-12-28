@@ -11,12 +11,16 @@
 #   2. merge-pr.sh：head が渡された SHA と違う・CI が失敗／未了・コンフリクト・ドラフト・OPEN でない、のどれでも
 #      `gh pr merge` を呼ばない。条件を満たすときだけ `gh pr merge <PR> --merge --match-head-commit <SHA>` を
 #      呼び、--squash・--rebase・--auto・--admin は付けない。--check はマージしない。
-#   3. .claude・.codex・omp/skills の同期と、SKILL.md の安全側の文面。
+#   3. 再開（resume.sh と merge-pr.sh --ready）：push 成功後・ドラフト解除前に中断して呼び直すと、自分の push と
+#      判定してドラフト解除まで進み、古い --head ではマージしない。他人の push・戻されたドラフトは差分や理由を
+#      出して止まる。git は一時ディレクトリのリポジトリに対して実行する。
+#   4. .claude・.codex・omp/skills の同期と、SKILL.md の安全側の文面。
 set -uo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PARSE="$DOTFILES_DIR/.claude/skills/pr-flow/scripts/parse-args.sh"
 MERGE="$DOTFILES_DIR/.claude/skills/pr-flow/scripts/merge-pr.sh"
+RESUME="$DOTFILES_DIR/.claude/skills/pr-flow/scripts/resume.sh"
 
 fail=0
 ok() { printf '\033[1;32mPASS\033[0m %s\n' "$1"; }
@@ -141,6 +145,10 @@ case "$1 $2" in
     ;;
 "api "*)
     echo "${GH_PARENTS:-}"
+    ;;
+"pr ready")
+    [[ "${GH_READY_RC:-0}" -ne 0 ]] || : >"$GH_MERGED_MARK"
+    exit "${GH_READY_RC:-0}"
     ;;
 *)
     echo "unexpected gh call: $*" >&2
@@ -288,7 +296,161 @@ for args in "" "12" "x $sha" "12 ${sha:0:39}" "12 $(tr 'a-f' 'A-F' <<<"$sha")" "
     if [[ "$rc" -eq 2 && -z "$log" ]]; then ok "merge-pr.sh の引数が不正なら gh を呼ばず exit 2: '$args'"; else ng "不正な引数: '$args' (rc=$rc log=$log)"; fi
 done
 
-# --- 3. 3 か所の同期と SKILL.md の安全側の文面 -----------------------------------------------
+# --- 3. 再開（push 成功後・ドラフト解除前の中断など） -----------------------------------------
+
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+origin="$tmp/origin.git"
+work="$tmp/work"
+git init -q --bare "$origin"
+git init -q "$work"
+git -C "$work" remote add origin "$origin"
+
+# commit <リポジトリ> <ファイル名> : コミットを 1 つ足して SHA を出す
+commit() {
+    echo "$2" >"$1/$2"
+    git -C "$1" add "$2"
+    git -C "$1" commit -qm "$2 を足す"
+    git -C "$1" rev-parse HEAD
+}
+remote_head() { git -C "$origin" rev-parse "refs/heads/$1"; }
+
+# run_resume <引数...> : 作業リポジトリで resume.sh を実行する（gh はスタブで、$view を返す）
+run_resume() {
+    out="$(cd "$work" && PATH="$stubdir:$PATH" GH_LOG="$tmp/gh.log" GH_MERGED_MARK="$tmp/no.mark" GH_VIEW="$view" \
+        "$RESUME" "$@" 2>/dev/null)" && rc=0 || rc=$?
+}
+# ready <フィクスチャ> <PR> <SHA> : 作業リポジトリで merge-pr.sh --ready を実行する
+ready() {
+    pushd "$work" >/dev/null || exit 1
+    GH_VIEW_AFTER_OVERRIDE="$tmp/undrafted.json" run_merge "$1" --ready "$2" "$3"
+    popd >/dev/null || exit 1
+}
+# pr_json <ファイル> <head> <isDraft> : PR のフィクスチャを作る
+pr_json() {
+    jq --arg h "$2" --argjson d "$3" '.headRefOid = $h | .isDraft = $d | .mergeStateStatus = (if $d then "DRAFT" else "CLEAN" end)' \
+        "$tmp/ok.json" >"$1"
+}
+echo '{"isDraft":false}' >"$tmp/undrafted.json"
+
+a="$(commit "$work" a)"
+git -C "$work" push -q origin "HEAD:refs/heads/feat"
+
+# 再現（#120）: push が届いた直後に resume.sh ごと落ちる（PUSHED も出ず、ドラフトも解除されない）
+killdir="$tmp/killbin"
+mkdir -p "$killdir"
+real_git="$(command -v git)"
+cat >"$killdir/git" <<EOF
+#!/usr/bin/env bash
+if [[ "\$1" == "push" ]]; then
+    "$real_git" "\$@"
+    kill -9 "\$PPID"
+    exit 0
+fi
+exec "$real_git" "\$@"
+EOF
+chmod +x "$killdir/git"
+b="$(commit "$work" b)"
+# $() の中で SIGKILL を受けるので、bash の「Killed」の通知も捨てる
+{ out="$(cd "$work" && PATH="$killdir:$PATH" "$RESUME" push 12 feat "$a")" && rc=0 || rc=$?; } 2>/dev/null
+check "中断の再現: push の直後に強制終了され、何も出力しない" "137 " "$rc $out"
+check "中断の再現: push はリモートに届いている" "$b" "$(remote_head feat)"
+git -C "$origin" update-ref refs/pull/12/head "$b"
+
+# 呼び直し（同じ --head <push 前の head>）
+pr_json "$tmp/draft-b.json" "$b" true
+view="$tmp/draft-b.json"
+run_resume check 12 "$a"
+check "push 後・解除前に中断して呼び直すと、自分の push と判定する" $'0 RESUME=own-push\nHEAD='"$b"$'\nDRAFT=true' "$rc $out"
+
+ready "$tmp/draft-b.json" 12 "$b"
+check "続きのドラフト解除を行う" "0 READY: PR #12 head=$b" "$rc $out"
+check "gh pr ready を 1 回だけ呼ぶ" "1 0" "$(grep -c '^pr ready 12$' <<<"$log") $(grep -c '^pr merge' <<<"$log")"
+
+pr_json "$tmp/ready-b.json" "$b" false
+run_merge "$tmp/ready-b.json" 12 "$a"
+if [[ "$rc" -eq 10 && "$log" != *"pr merge"* ]]; then ok "自分の push のあとでも、古い --head ではマージしない"; else ng "古い --head でマージに進んだ (rc=$rc log=$log)"; fi
+
+view="$tmp/ready-b.json"
+run_resume check 12 "$a"
+check "解除のあとに中断して呼び直しても、続きと判定する" $'0 RESUME=own-push\nHEAD='"$b"$'\nDRAFT=false' "$rc $out"
+ready "$tmp/ready-b.json" 12 "$b"
+check "解除済みなら gh pr ready を呼ばない" "0 READY: PR #12 head=$b already 0" "$rc $out $(grep -c '^pr ready' <<<"$log")"
+run_resume check 12 "$b"
+check "push 後の head を --head に渡した新しい依頼は approved" $'0 RESUME=approved\nHEAD='"$b"$'\nDRAFT=false' "$rc $out"
+run_resume check 12
+check "--head なしでも、自分の push の head は own-push" "RESUME=own-push" "${out%%$'\n'*}"
+
+# 解除したドラフトを誰かが戻したら、解除し直さない
+view="$tmp/draft-b.json"
+run_resume check 12 "$a"
+check "解除したドラフトが戻されていたら止まる" "10 STOP: pr-flow がドラフトを解除したあと、ドラフトに戻されている（head: ${b}）" "$rc $out"
+run_resume check 12 "$b"
+check "--head がいまの head でも、戻されたドラフトでは止まる" "10" "$rc"
+
+# 想定外の更新: 別の clone から他人が push する
+git clone -q -b feat "$origin" "$tmp/other" 2>/dev/null
+c="$(commit "$tmp/other" other-change)"
+git -C "$tmp/other" push -q origin "HEAD:refs/heads/feat"
+git -C "$origin" update-ref refs/pull/12/head "$c"
+pr_json "$tmp/draft-c.json" "$c" true
+view="$tmp/draft-c.json"
+run_resume check 12 "$a"
+check "他人の push があれば止まる（exit 10）" "10" "$rc"
+check "理由は、把握している head といまの head を出す" "STOP: pr-flow 以外の更新がある（把握している head: $b / いまの PR: ${c}）" "${out%%$'\n'*}"
+if [[ "$out" == *"other-change を足す"* && "$out" == *"1 file changed"* && "$out" != *"b を足す"* ]]; then
+    ok "差分は他人の更新分だけ（コミットと変更ファイル）"
+else
+    ng "差分の出力: $out"
+fi
+
+# ブランチが動いていたら push せず、記録も増やさない
+git -C "$work" commit -q --allow-empty -m d
+records="$(cat "$work/.git/pr-flow/12.log")"
+run_resume push 12 feat "$b"
+check "PR のブランチが動いていたら push しない" "10 $c" "$rc $(remote_head feat)"
+check "push しなかったときは記録しない" "$records" "$(cat "$work/.git/pr-flow/12.log")"
+
+# 2 回 push したあと（CI の直しなど）と、届かなかった push
+git -C "$work" checkout -q -B chain "$a"
+git -C "$work" push -q origin "HEAD:refs/heads/chain"
+e="$(commit "$work" e)"
+run_resume push 13 chain "$a"
+check "push したら head を出す" "0 PUSHED: head=$e" "$rc $out"
+f="$(commit "$work" f)"
+run_resume push 13 chain "$e"
+pr_json "$tmp/draft-f.json" "$f" true
+view="$tmp/draft-f.json"
+run_resume check 13 "$a"
+check "2 回 push したあとも、最初の --head から自分の push をたどれる" "RESUME=own-push" "${out%%$'\n'*}"
+printf '#!/bin/sh\nexit 1\n' >"$origin/hooks/pre-receive"
+chmod +x "$origin/hooks/pre-receive"
+commit "$work" g >/dev/null
+run_resume push 13 chain "$f"
+check "push が拒否されたら exit 11 で STOP" "11 STOP: push が拒否された（force しない） $f" "$rc $out $(remote_head chain)"
+rm "$origin/hooks/pre-receive"
+run_resume check 13 "$a"
+check "届かなかった push の記録があっても、届いた head は自分の push" "RESUME=own-push" "${out%%$'\n'*}"
+
+run_resume check 14 "$a"
+check "記録が無い PR で --head と違う head は想定外" "10" "$rc"
+run_resume check 14
+check "--head も記録も無ければ none" "RESUME=none" "${out%%$'\n'*}"
+run_resume check 14 abc
+check "resume.sh の SHA が不正なら exit 2" "2" "$rc"
+
+# --ready も条件を満たさなければ解除しない
+jq '.statusCheckRollup[0].conclusion = "FAILURE"' "$tmp/draft-b.json" >"$tmp/draft-fail.json"
+jq '.mergeable = "CONFLICTING"' "$tmp/draft-b.json" >"$tmp/draft-conflict.json"
+for case in "draft-fail:$b" "draft-conflict:$b" "draft-b:$a"; do
+    ready "$tmp/${case%:*}.json" 15 "${case#*:}"
+    if [[ "$rc" -eq 10 && "$log" != *"pr ready"* ]]; then ok "条件を満たさなければ解除しない: ${case%:*}"; else ng "解除に進んだ: $case (rc=$rc log=$log)"; fi
+done
+GH_READY_RC=1 GH_VIEW_AFTER_OVERRIDE="$tmp/draft-b.json" ready "$tmp/draft-b.json" 15 "$b"
+check "gh pr ready が失敗したら exit 11" "11" "$rc"
+if [[ ! -e "$work/.git/pr-flow/15.log" ]]; then ok "解除できなかったときは記録しない"; else ng "解除の失敗を記録した"; fi
+
+# --- 4. 3 か所の同期と SKILL.md の安全側の文面 -----------------------------------------------
 
 # frontmatter（先頭の --- から次の --- まで）を除いた本文
 body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm' "$1"; }
@@ -296,7 +458,7 @@ body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0
 claude="$DOTFILES_DIR/.claude/skills/pr-flow"
 for v in .codex/skills omp/skills; do
     dir="$DOTFILES_DIR/$v/pr-flow"
-    for name in parse-args.sh merge-pr.sh; do
+    for name in parse-args.sh merge-pr.sh resume.sh; do
         if cmp -s "$claude/scripts/$name" "$dir/scripts/$name"; then ok "claude と一致: $v/pr-flow/scripts/$name"; else ng "claude と不一致: $v/pr-flow/scripts/$name"; fi
         if [[ -x "$dir/scripts/$name" ]]; then ok "実行できる: $v/pr-flow/scripts/$name"; else ng "実行権限が無い: $v/pr-flow/scripts/$name"; fi
     done
@@ -305,7 +467,7 @@ for v in .codex/skills omp/skills; do
     done
     if [[ "$(body "$claude/SKILL.md")" == "$(body "$dir/SKILL.md")" ]]; then ok "SKILL.md の本文が一致: $v"; else ng "SKILL.md の本文が不一致: $v"; fi
 done
-for name in parse-args.sh merge-pr.sh; do
+for name in parse-args.sh merge-pr.sh resume.sh; do
     if [[ -x "$claude/scripts/$name" ]]; then ok "実行できる: .claude/skills/pr-flow/scripts/$name"; else ng "実行権限が無い: .claude/skills/pr-flow/scripts/$name"; fi
 done
 if diff -r "$claude" "$DOTFILES_DIR/omp/skills/pr-flow" >/dev/null; then ok "claude と omp が丸ごと一致"; else ng "claude と omp が不一致"; fi
@@ -325,6 +487,12 @@ for v in .claude/skills .codex/skills omp/skills; do
         '条件の行が、旗より**多くを許す**' \
         'GitHub に何も書かない。`gh pr comment`・`gh pr review`・スレッドへの返信・resolve・書き込みの `gh api`' \
         'scripts/parse-args.sh <<'"'"'ARGS'"'"'' \
+        'scripts/resume.sh check <PR> <--head の SHA>' \
+        'scripts/resume.sh push <PR> <headRefName> <push 前の PR の head>' \
+        'scripts/merge-pr.sh --ready <PR> <いまの head>' \
+        '**レビュー・直し・push・コメント・ドラフト解除・マージのどれもしない**' \
+        '**前回の結果や、会話に残っている値は使わない**' \
+        'gh pr checks <PR> --required' \
         'マージで GitHub に自動で閉じられる Issue が無い' \
         'PR にコメントを **1 件だけ**投稿する' \
         'git push origin HEAD:refs/heads/<headRefName>' \
