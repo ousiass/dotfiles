@@ -25,6 +25,7 @@ ng() { printf '\033[1;31mFAIL\033[0m %s\n' "$1"; fail=1; }
 for rel in \
     ousiass-design-guide/references/brand-guide.md \
     ousiass-design-guide/templates/spec-section.md \
+    ousiass-design-guide/references/border-field-swatch.svg \
     ousiass-design-check/references/check-criteria.md \
     ousiass-design-check/templates/report.md; do
     if diff -q "$DOTFILES_DIR/.claude/skills/$rel" "$DOTFILES_DIR/.codex/skills/$rel" >/dev/null 2>&1; then
@@ -473,6 +474,57 @@ if [[ "$leading" == *'行間 1.8 前後'* && "$leading" == *'全角 35〜45 字'
     ok "guide: 行間・行長は「行間と行長」の節にあり、ウェイトの節には無い"
 else
     ng "guide: 行間・行長が「行間と行長」の節にまとまっていない"
+fi
+
+# --- 6. 入力欄の枠 --border-field ---
+check_hits "C14 CSS レシピ: --border / --stroke の入力欄を拾う"          '(input|textarea|select|fld)' "$FX/finding-input-border.html"      hit
+check_hits "C14 CSS レシピ: --border-field の入力欄とページの区切りは拾わない" '(input|textarea|select|fld)' "$FX/pass-input-border-field.html" nohit
+got=$(run_recipe '(input|textarea|select|fld)' "$FX/finding-input-border.html")
+if [[ "$got" == 5 ]]; then
+    ok "C14 CSS レシピ: input・textarea・select・検索欄・.fld（--stroke）の 5 行を拾う"
+else
+    ng "C14 CSS レシピ: 期待 5 行 / hit=$got"
+fi
+check_hits "C14 Tailwind レシピ: border-border の input を拾う"          '<(input|select|textarea)' "$FX/finding-input-border.html"      hit
+check_hits "C14 Tailwind レシピ: border-border-field の input は拾わない" '<(input|select|textarea)' "$FX/pass-input-border-field.html" nohit
+check_hits "C14 定義値レシピ: 指定外の --border-field を拾う"            '--border-field[[:space:]]*:' "$FX/finding-input-border.html"      hit
+check_hits "C14 定義値レシピ: #86868a / #6b6b6e の定義は拾わない"        '--border-field[[:space:]]*:' "$FX/pass-input-border-field.html" nohit
+
+row_has C2 '`--border-field`'
+row_has C14 '検索・テキスト・テキストエリア・select' '`--border-field`' '`#86868a`' '`#6b6b6e`' '`--stroke`' '🟠'
+row_has O7 '`--border-field`' 'hover で `--mute`' 'focus-visible は `--focus` リング' 'エラーは枠 `--danger`' 'disabled は .4' 'C14'
+
+field_desc='入力欄（検索・テキスト・テキストエリア・select）の枠。Light 白3.63/bone3.32/選択地3.04、Dark surface3.21/地3.63'
+if grep -qF '| `--border` | `#e7e7e5` | `#2a2a2a` | ページの区切り（入力欄・カード・表・サブナビ・バナーには使わない） |' "$guide_md" \
+    && grep -qF "| \`--border-field\` | \`#86868a\` | \`#6b6b6e\` | ${field_desc} ![" "$guide_md" \
+    && grep -qF '](border-field-swatch.svg) |' "$guide_md"; then
+    ok "guide: 色の表の --border（ページの区切り）と --border-field（色見本つき）の 2 行"
+else
+    ng "guide: 色の表の --border / --border-field の行が指定どおりでない"
+fi
+if grep -qxF ':root{--border-field:#86868a}' "$guide_md" && grep -qxF '[data-theme=dark]{--border-field:#6b6b6e}' "$guide_md"; then
+    ok "guide: --border-field の Light / Dark の定義"
+else
+    ng "guide: --border-field の :root / dark の定義が無い"
+fi
+if grep -qF -- '- **入力欄の状態**: 枠 `--border-field`、hover で `--mute`、focus-visible は `--focus` リング、エラーは枠 `--danger`、disabled は .4' "$guide_md"; then
+    ok "guide: 入力欄の状態の文"
+else
+    ng "guide: 入力欄の状態の文が無い"
+fi
+# 表の HEX からコントラストを計算し、説明の数値と一致すること
+field_row=$(grep -m1 '^| `--border-field` |' "$guide_md")
+field_hex=$(printf '%s\n' "$field_row" | grep -oE '#[0-9a-f]{6}' | head -2 | tr '\n' ' ')
+field_contrast=$(awk -v hex="$field_hex" 'function lin(v){v/=255; return v<=0.03928 ? v/12.92 : ((v+0.055)/1.055)^2.4}
+    function h(s){return (index("0123456789abcdef",substr(s,1,1))-1)*16+index("0123456789abcdef",substr(s,2,1))-1}
+    function lum(c){return 0.2126*lin(h(substr(c,2,2)))+0.7152*lin(h(substr(c,4,2)))+0.0722*lin(h(substr(c,6,2)))}
+    function cr(x,y,a,b){a=lum(x); b=lum(y); if(a<b){t=a;a=b;b=t} return (a+0.05)/(b+0.05)}
+    BEGIN{split(hex,c," "); if(c[1]=="" || c[2]=="") exit
+      printf "%.2f %.2f %.2f %.2f %.2f\n", cr(c[1],"#ffffff"), cr(c[1],"#f5f5f4"), cr(c[1],"#ebebea"), cr(c[2],"#1c1c1a"), cr(c[2],"#0e0e0e")}')
+if [[ "$field_contrast" == "3.63 3.32 3.04 3.21 3.63" && "$field_row" == *"$field_desc"* ]]; then
+    ok "guide: --border-field のコントラスト（白・bone・選択地 / surface・地）が HEX の計算と一致"
+else
+    ng "guide: --border-field のコントラスト（計算: ${field_contrast}）が記述と一致しない"
 fi
 
 if [[ $fail -ne 0 ]]; then

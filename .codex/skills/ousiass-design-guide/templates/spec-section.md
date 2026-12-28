@@ -18,7 +18,7 @@
 
 | 区分 | 使うトークン | 使いどころ |
 |---|---|---|
-| 色（コア） | `--ink` `--bone` `--page`（Dark の地）`--mute` `--mute-on-soft` `--surface` `--row-hover` `--surface-sel` `--border` `--line-soft` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`（枠なし）、主操作は `--accent`> |
+| 色（コア） | `--ink` `--bone` `--page`（Dark の地）`--mute` `--mute-on-soft` `--surface` `--row-hover` `--surface-sel` `--border` `--border-field` `--line-soft` `--accent` `--accent-soft` | <例: 背景は `--bone`、カードは `--surface`（枠なし）、主操作は `--accent`> |
 | フォーカス | `--focus` | フォーカスリング（入力系とボタン系で幅が違う。`#focus`） |
 | 状態色 | `--success` `--warning` `--danger` `--info` | <例: インラインアラート、ステータスピル> |
 | タイポ | サイズ `xs`〜`3xl` / アプリ画面は `--app-title` `--app-section` `--app-item` `--app-body` `--app-desc` / Regular・SemiBold | <例: アプリ画面は 5 段、記事・LP は本文 `base`。見出しのサイズは下の「見出し」表で役割ごとに決める。SemiBold はアプリ画面以外では見出しとボタンのみ> |

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="56" viewBox="0 0 240 56" role="img" aria-label="--border-field: Light #86868a / Dark #6b6b6e">
+  <g font-family="ui-monospace, monospace" font-size="12">
+    <rect width="120" height="56" fill="#ffffff"/>
+    <rect x="10.5" y="12.5" width="99" height="31" rx="8" fill="#ffffff" stroke="#86868a"/>
+    <text x="60" y="32" text-anchor="middle" fill="#050505">#86868a</text>
+    <rect x="120" width="120" height="56" fill="#1c1c1a"/>
+    <rect x="130.5" y="12.5" width="99" height="31" rx="8" fill="#1c1c1a" stroke="#6b6b6e"/>
+    <text x="180" y="32" text-anchor="middle" fill="#ffffff">#6b6b6e</text>
+  </g>
+</svg>
