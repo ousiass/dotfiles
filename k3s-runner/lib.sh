@@ -169,9 +169,18 @@ ars_field() {
     kube -n arc-runners get autoscalingrunnerset "$SCALE_SET_NAME" --ignore-not-found -o "jsonpath=$1"
 }
 
+# ARC を入れる前は CRD が無く、AutoscalingRunnerSet の get は失敗する。
+# if の条件で呼ぶと set -e が効かないので、確認できないことを「無い」にしない。
+arc_crd_exists() {
+    local crd
+    crd="$(kube get crd autoscalingrunnersets.actions.github.com --ignore-not-found -o name)" ||
+        die "ARC の CRD を確認できません"
+    [ -n "$crd" ]
+}
+
 ars_exists() {
     local name
-    # if の条件で呼ぶと set -e が効かないので、確認できないことを「無い」にしない。
+    arc_crd_exists || return 1
     name="$(kube -n arc-runners get autoscalingrunnerset "$SCALE_SET_NAME" --ignore-not-found -o name)" ||
         die "AutoscalingRunnerSet を確認できません"
     [ -n "$name" ]

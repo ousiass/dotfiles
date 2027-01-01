@@ -98,18 +98,21 @@ args="$*"
 field() { cat "$STATE/ars.$name.$1" 2>/dev/null; }
 case "$args" in
 "wait "*) ;;
-"get crd "*) for f in "$STATE"/release.*; do [ ! -e "$f" ] || echo customresourcedefinition/x; done ;;
+"get crd "*) [ ! -e "$STATE/crd" ] || echo customresourcedefinition/x ;;
 "get nodes -o name") printf 'node/%s\n' server ${STUB_EXTRA_NODE:-} ;;
 "get node/"*)
     node="${args#get node/}"
     [ "${node%% *}" = "${STUB_NODE_WITHOUT_IMAGE:-}" ] || echo "other docker.io/library/gke-arc-runner:local"
     ;;
-"get autoscalingrunnerset "*)
+"get autoscalingrunnerset"*)
+    # ARC を入れる前は、実物の kubectl も「resource type が無い」で失敗する。
+    [ -e "$STATE/crd" ] || exit 1
     name="$3"
     # stuck.<name>: release は消えたが finalizer で残った AutoscalingRunnerSet
     [ -e "$STATE/release.$name" ] || [ -e "$STATE/stuck.$name" ] || exit 0
     case "$args" in
     *githubConfigUrl*) field url ;;
+    *deletionTimestamp*) ;;
     *runnerScaleSetLabels*) [ "$(field labels)" = "[]" ] || field labels ;;
     *maxRunners*) field max ;;
     *) echo "autoscalingrunnerset/$name" ;;
@@ -185,7 +188,10 @@ list)
     ;;
 upgrade)
     name="$3"
-    [ "$name" != arc ] || exit 0
+    if [ "$name" = arc ]; then
+        : >"$STATE/crd"
+        exit 0
+    fi
     printf '%s\n' "$@" >"$STATE/helm.$name.args"
     : >"$STATE/release.$name"
     for a in "$@"; do
@@ -478,6 +484,15 @@ check_eq "agent: 再実行で installer を呼ばない" 0 "$(count 'INSTALL_K3S
 run agent PROFILE=ol STUB_K3S_BROKEN=1
 check_eq "起動できない k3s は失敗にする" 1 "$rc"
 check_eq "起動できない k3s の起動引数を installer で書き換えない" 0 "$(count 'INSTALL_K3S_EXEC')"
+
+# --- ARC を入れる前（k3s だけ）の remove / status -------------------------------------
+new_machine server_only
+run server
+run remove
+check_eq "remove: ARC が無ければ成功する" 0 "$rc"
+check_match "remove: ARC が無ければ未導入と表示" "入っていません" "$out"
+run status
+check_eq "status: ARC が無くても成功する" 0 "$rc"
 
 # --- uninstall が途中で失敗した後の remove --------------------------------------------
 new_machine stuck

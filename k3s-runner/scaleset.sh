@@ -31,10 +31,8 @@ check_chart_versions() {
 
 # labels は scale set の作成時にしか GitHub へ送られないので、違っていれば変えずに止める。
 check_installed_scale_set() {
-    local url labels crd
-    # 初回は CRD がまだ無い。それ以外の kubectl の失敗では止まる。
-    crd="$(kube get crd autoscalingrunnersets.actions.github.com --ignore-not-found -o name)"
-    [ -n "$crd" ] || return 0
+    local url labels
+    arc_crd_exists || return 0
     url="$(ars_field '{.spec.githubConfigUrl}')"
     [ -n "$url" ] || return 0
     labels="$(ars_field '{.spec.runnerScaleSetLabels}')"
@@ -171,6 +169,7 @@ status() {
         return 0
     fi
     kube get nodes
+    arc_crd_exists || return 0
     kube -n arc-systems get pods
     kube -n arc-runners get autoscalingrunnersets,ephemeralrunners,deployments,pods
 }
@@ -190,7 +189,7 @@ remove() {
     release="$(helm_run list --namespace arc-runners --filter "^${SCALE_SET_NAME}\$" -q)"
     if ars_exists; then
         # release だけ消えた状態（uninstall の途中の失敗）。ARC の後始末には Secret が要るので消さない。
-        [ -n "$release" ] || die "$(cleanup_pending)"
+        [ -n "$release" ] && [ -z "$(ars_field '{.metadata.deletionTimestamp}')" ] || die "$(cleanup_pending)"
         [ "$FORCE" = yes ] || drain
     elif [ -z "$release" ]; then
         echo "${SCALE_SET_NAME} は入っていません"
