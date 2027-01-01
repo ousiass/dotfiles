@@ -112,7 +112,7 @@ case "$args" in
     [ -e "$STATE/release.$name" ] || [ -e "$STATE/stuck.$name" ] || exit 0
     case "$args" in
     *githubConfigUrl*) field url ;;
-    *deletionTimestamp*) ;;
+    *deletionTimestamp*) field deleting ;;
     *runnerScaleSetLabels*) [ "$(field labels)" = "[]" ] || field labels ;;
     *maxRunners*) field max ;;
     *) echo "autoscalingrunnerset/$name" ;;
@@ -503,6 +503,16 @@ rm "$STATE/release.k3s-overflow"
 run remove FORCE=yes
 check_eq "remove: 後始末が未完了なら失敗する" 1 "$rc"
 check_eq "remove: 後始末が未完了なら Secret を消さない" 0 "$(count 'delete secret')"
+
+# release は残っているが削除中: drain せず、Secret も残す
+new_machine deleting
+run up
+echo 2027-01-01T00:00:00Z >"$STATE/ars.k3s-overflow.deleting"
+: >"$LOG"
+run remove
+check_eq "remove: 削除中の scale set があれば失敗する" 1 "$rc"
+check_eq "remove: 削除中の scale set は drain しない" 0 "$(count '^patch')"
+check_eq "remove: 削除中の scale set の Secret を消さない" 0 "$(count 'delete secret')"
 
 # --- 拒否は副作用の前 ---------------------------------------------------------------
 new_machine invalid

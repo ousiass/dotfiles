@@ -179,7 +179,7 @@ cleanup_pending() {
 }
 
 remove() {
-    local release=""
+    local release="" deleting
     if ! command -v k3s >/dev/null 2>&1 || [ ! -r "$KUBECONFIG_FILE" ]; then
         echo "${SCALE_SET_NAME} は入っていません（このマシンに server の k3s がありません）"
         return 0
@@ -189,7 +189,9 @@ remove() {
     release="$(helm_run list --namespace arc-runners --filter "^${SCALE_SET_NAME}\$" -q)"
     if ars_exists; then
         # release だけ消えた状態（uninstall の途中の失敗）。ARC の後始末には Secret が要るので消さない。
-        [ -n "$release" ] && [ -z "$(ars_field '{.metadata.deletionTimestamp}')" ] || die "$(cleanup_pending)"
+        # 一度変数に受ける（条件の中で呼ぶと、kubectl の失敗が「削除中でない」になる）。
+        deleting="$(ars_field '{.metadata.deletionTimestamp}')"
+        [ -n "$release" ] && [ -z "$deleting" ] || die "$(cleanup_pending)"
         [ "$FORCE" = yes ] || drain
     elif [ -z "$release" ]; then
         echo "${SCALE_SET_NAME} は入っていません"
