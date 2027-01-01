@@ -1,0 +1,94 @@
+# overflow mode の scale set を開け閉めする controller（元は ousiassllc/gke-selfhosted-runners の
+# arc/overflow-controller.yaml）。__NAME__ などは k3s-runner.sh が置き換える。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: __NAME__-controller
+  namespace: arc-runners
+---
+# 自分の scale set だけ: 容量（patch）と持っているジョブ数（ERS の replicas）。App の Secret は kubelet が
+# mount するので、Secret への API 権限は要らない。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: __NAME__-controller
+  namespace: arc-runners
+rules:
+  - apiGroups: ["actions.github.com"]
+    resources: ["autoscalingrunnersets"]
+    resourceNames: ["__NAME__"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["actions.github.com"]
+    resources: ["ephemeralrunnersets"]
+    resourceNames: ["__NAME__"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: __NAME__-controller
+  namespace: arc-runners
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: __NAME__-controller
+subjects:
+  - kind: ServiceAccount
+    name: __NAME__-controller
+    namespace: arc-runners
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __NAME__-controller
+  namespace: arc-runners
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # 同じ容量を 2 つの controller が書かないように
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: __NAME__-controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: __NAME__-controller
+    spec:
+      serviceAccountName: __NAME__-controller
+      # イメージは server にしか取り込まない。
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          # make k3s-runner がビルドして k3s に取り込む。registry からは pull しない。
+          image: __IMAGE__
+          imagePullPolicy: Never
+          env:
+            - { name: GITHUB_ORG, value: "__ORG__" }
+            - { name: SCALE_SET, value: "__NAME__" }
+            - { name: MAX_RUNNERS, value: "__MAX_RUNNERS__" }
+            - { name: SKIP_RUNNER_PREFIXES, value: "k3s-,__NAME__-" }
+            - { name: GRACE_SECONDS, value: "60" }
+            - { name: POLL_INTERVAL_SECONDS, value: "30" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 128Mi }
+          volumeMounts:
+            - { name: github-app, mountPath: /var/run/secrets/github-app, readOnly: true }
+      volumes:
+        - name: github-app
+          secret:
+            secretName: __NAME__-github-app
+            defaultMode: 0440
