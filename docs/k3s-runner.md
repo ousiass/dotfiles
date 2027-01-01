@@ -106,9 +106,9 @@ rm ~/.config/arc-k3s-test/node-token                        # ol-ci
 rm ~/k3s-token                                              # ol-ci2
 ```
 
-`PROFILE=ol` はノードの AppArmor の userns 制限を外す（`K3S_ALLOW_USERNS=yes`）。Pod の `/proc/sys` は読み取り専用で、常駐 runner のようにジョブが `sudo sysctl` で外せないため。外さないなら、**初回の導入から** `K3S_ALLOW_USERNS=` を渡す（Chromium の sandbox を使うジョブは失敗する見込み。未確認）。一度外したノードは、空で流し直しても元に戻らない（同じノードの別の scale set が既定値で流したときに、勝手に戻さないため）。戻すには、各ノードで `sudo rm /etc/sysctl.d/99-k3s-runner.conf` して再起動する。
+`PROFILE=ol` はノードの AppArmor の userns 制限を外す（`K3S_ALLOW_USERNS=yes`）。Pod の `/proc/sys` は読み取り専用で、常駐 runner のようにジョブが `sudo sysctl` で外せないため。外さないなら、`PROFILE=ol` を付ける `make k3s-server` / `k3s-agent` / `k3s-runner` の**毎回**に `K3S_ALLOW_USERNS=` を渡す（Chromium の sandbox を使うジョブは失敗する見込み。未確認）。一度外したノードは、空で流し直しても元に戻らない（同じノードの別の scale set が既定値で流したときに、勝手に戻さないため）。戻すには、各ノードで `sudo rm /etc/sysctl.d/99-k3s-runner.conf` して再起動し、以後も `K3S_ALLOW_USERNS=` を付けて流す。
 
-`PROFILE=ol` の runner group は `Default` なので、group の対象になる全リポジトリのジョブが、privileged の Pod から **GitHub App の秘密鍵**（ol-ci の `$ARC_HOME`）を読める。常駐 runner のホストには無かった鍵で、権限が広がる。狭めるなら、対象のリポジトリを限った group を作って `RUNNER_GROUP` に指定する。
+`PROFILE=ol` の runner group は `Default` なので、group の対象になる全リポジトリのジョブが、privileged の Pod から **GitHub App の秘密鍵**（ol-ci の `$ARC_HOME`）を読める。常駐 runner のホストには無かった鍵で、権限が広がる。狭めるなら、対象のリポジトリを限った group を作り、`make k3s-runner` の毎回に `RUNNER_GROUP=<名前>` を渡す（省くと `Default` に戻る）。
 
 `make k3s-runner` は、全ノードの kubelet が runner イメージを持つことを確かめてから scale set を入れる。
 
