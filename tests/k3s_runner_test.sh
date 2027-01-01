@@ -508,6 +508,7 @@ check_eq "remove: 後始末が未完了なら Secret を消さない" 0 "$(count
 new_machine deleting
 run up
 echo 2027-01-01T00:00:00Z >"$STATE/ars.k3s-overflow.deleting"
+echo 4 >"$STATE/ars.k3s-overflow.max" # 容量が開いていれば、drain すると patch が記録される
 : >"$LOG"
 run remove
 check_eq "remove: 削除中の scale set があれば失敗する" 1 "$rc"
