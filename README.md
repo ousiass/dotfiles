@@ -44,6 +44,10 @@ Ubuntu / macOS 両対応の個人用設定ファイル群。複数マシン間�
     └── themes/
 ```
 
+## k3s + ARC の GitHub Actions runner（`make k3s-runner`）
+
+1 台、または 2 ノード（server + agent）の k3s に ARC の runner を入れる（x86_64 Linux）。手順の元（Dockerfile・Helm values）は `ousiassllc/gke-selfhosted-runners` を固定 commit で取得して使うので、その読み取り権限が要る。変数、構成例、止め方、常駐 runner からの切り替え手順は [docs/k3s-runner.md](docs/k3s-runner.md)。
+
 ## 環境変数 (~/dotfiles/.env)
 
 シェルにセットしたい環境変数は **secret / 非secret を問わず すべて `~/dotfiles/.env` に集約する**:

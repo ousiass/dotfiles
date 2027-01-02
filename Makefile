@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help pull install update reset fugu swarm-console runner-setup runner-tools clean clean-system clean-timer diag test
+.PHONY: help pull install update reset fugu swarm-console runner-setup runner-tools clean clean-system clean-timer diag test \
+	k3s-runner k3s-server k3s-agent k3s-token k3s-image k3s-runner-app k3s-runner-render k3s-runner-status k3s-runner-stop k3s-runner-remove k3s-uninstall
 
 help: ## このヘルプを表示
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 pull: ## ローカル変更を stash しつつ git pull --rebase
 	git pull --rebase --autostash
@@ -46,7 +47,40 @@ clean-timer: ## 週次の自動掃除を systemd timer に登録（sudo 不要�
 	systemctl --user enable --now dotfiles-cleanup.timer
 	@systemctl --user list-timers dotfiles-cleanup.timer --no-pager
 
-test: ## 回帰テストを実行（cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること / fish の conf.d が /mnt/nvme/tmp のあるマシンだけ TMPDIR を設定し、指定済みの値は上書きしないこと）
+k3s-runner: ## k3s + ARC の GitHub Actions runner をまとめて入れる／更新する（server ノードで。何度でも可。変数は make VAR=値、PROFILE=ol など。docs/k3s-runner.md）
+	./k3s-runner/k3s-runner.sh up
+
+k3s-server: ## k3s の server だけ入れる
+	./k3s-runner/k3s-runner.sh server
+
+k3s-agent: ## k3s の agent として参加し runner イメージを作る（K3S_URL と K3S_TOKEN_FILE が必須）
+	./k3s-runner/k3s-runner.sh agent
+
+k3s-token: ## server の参加 token を $ARC_HOME/node-token に複製する（内容は表示しない）
+	./k3s-runner/k3s-runner.sh token
+
+k3s-image: ## このノードの runner イメージ（server の overflow では controller も）を作り直す
+	./k3s-runner/k3s-runner.sh image
+
+k3s-runner-app: ## runner 用の GitHub App を作る（manifest flow。org の owner）
+	./k3s-runner/k3s-runner.sh app
+
+k3s-runner-render: ## 適用する内容を表示する（クラスタは変えない）
+	./k3s-runner/k3s-runner.sh render
+
+k3s-runner-status: ## node と ARC の Pod を表示する
+	./k3s-runner/k3s-runner.sh status
+
+k3s-runner-stop: ## ジョブを失わずに scale set を閉じる（make k3s-runner で再開）
+	./k3s-runner/k3s-runner.sh stop
+
+k3s-runner-remove: ## scale set を停止して取り外す（FORCE=yes で停止を省く）
+	./k3s-runner/k3s-runner.sh remove
+
+k3s-uninstall: ## k3s ごと消す（CONFIRM=yes が必須）
+	./k3s-runner/k3s-runner.sh uninstall
+
+test: ## 回帰テストを実行（k3s-runner / cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること / fish の conf.d が /mnt/nvme/tmp のあるマシンだけ TMPDIR を設定し、指定済みの値は上書きしないこと）
 	./tests/cleanup_test.sh
 	./tests/runner_path_guard_test.sh
 	./tests/runner_host_setup_test.sh
@@ -67,3 +101,4 @@ test: ## 回帰テストを実行（cleanup.sh / runner-path-guard.sh / runner-h
 	./tests/spinoff_issue_test.sh
 	./tests/omp_model_roles_test.sh
 	./tests/fish_tmpdir_test.sh
+	./tests/k3s_runner_test.sh
