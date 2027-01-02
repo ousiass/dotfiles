@@ -544,7 +544,8 @@ check_eq "remove: 削除中の scale set の Secret を消さない" 0 "$(count 
 # --- 拒否は副作用の前 ---------------------------------------------------------------
 new_machine invalid
 for bad in SCALE_SET_NAME=Bad_Name MAX_RUNNERS=0 MAX_RUNNERS=100 RUNNER_MODE=x RUNNER_CPU=1x RUNNER_MEMORY=2G \
-    'SCALE_SET_LABELS=a,,b' GITHUB_ORG=a/b 'RUNNER_GROUP=a,b' K3S_ALLOW_DEFAULT_GROUP=1 PROFILE=none STUB_UID=0; do
+    'SCALE_SET_LABELS=a,,b' GITHUB_ORG=a/b 'RUNNER_GROUP=a,b' 'RUNNER_GROUP=Default ' RUNNER_GROUP=null \
+    K3S_ALLOW_DEFAULT_GROUP=1 PROFILE=none STUB_UID=0; do
     run up "$bad"
     check_eq "不正な値を拒否: ${bad}" 1 "$rc"
 done

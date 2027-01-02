@@ -47,7 +47,10 @@ match() {
 validate_config() {
     local label rest
     match SCALE_SET_NAME '^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$'
-    match RUNNER_GROUP '^[A-Za-z0-9][A-Za-z0-9._ -]*$'
+    # chart は runnerGroup を引用符なしで描画する。末尾の空白は落ち（"Default " が Default になる）、
+    # null は YAML の null になって ARC が Default group を使うので、どちらも通さない。
+    match RUNNER_GROUP '^[A-Za-z0-9]([A-Za-z0-9._ -]*[A-Za-z0-9._-])?$'
+    [[ ! "$RUNNER_GROUP" =~ ^[Nn][Uu][Ll][Ll]$ ]] || die "RUNNER_GROUP の値が不正です: '${RUNNER_GROUP}'"
     match MAX_RUNNERS '^[1-9][0-9]?$'
     match RUNNER_MODE '^(overflow|always)$'
     match RUNNER_CPU '^[0-9]+m?$'
