@@ -99,6 +99,7 @@ wait_listener() {
         sleep "${K3S_POLL_SECONDS:-3}"
     done
     die "${SCALE_SET_NAME} の listener が起動しません（${attempt} 回確認）: KUBECONFIG=${KUBECONFIG_FILE} k3s kubectl -n arc-systems logs deploy/arc-gha-rs-controller
+runner group ${RUNNER_GROUP} が org ${GITHUB_ORG} に無いと起動しません（先に作る: docs/k3s-runner.md）。
 同じ scale set 名を別のクラスタが使っていると session が競合します（このマシンの SCALE_SET_NAME を変えてください。このまま make k3s-runner-remove をすると、共有している GitHub 側の scale set が消えます）"
 }
 

@@ -12,7 +12,7 @@ set -uo pipefail
 unset PROFILE SCALE_SET_NAME RUNNER_GROUP RUNNER_MODE MAX_RUNNERS RUNNER_CPU RUNNER_MEMORY DIND_CPU DIND_MEMORY \
     GITHUB_ORG SCALE_SET_LABELS K3S_FLANNEL_IFACE K3S_NODE_IP K3S_SERVER_RESERVED K3S_AGENT_RESERVED K3S_ALLOW_USERNS K3S_URL \
     K3S_TOKEN_FILE ARC_HOME RUNNER_SOURCE_REPO RUNNER_SOURCE_REF RUNNER_SOURCE_DIR K3S_GITHUB_APP_ID \
-    K3S_GITHUB_APP_INSTALLATION_ID K3S_GITHUB_APP_KEY_FILE APP_NAME FORCE CONFIRM GH_TOKEN KUBECONFIG
+    K3S_GITHUB_APP_INSTALLATION_ID K3S_GITHUB_APP_KEY_FILE K3S_ALLOW_DEFAULT_GROUP APP_NAME FORCE CONFIRM GH_TOKEN KUBECONFIG
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$DOTFILES_DIR/k3s-runner/k3s-runner.sh"
@@ -343,8 +343,12 @@ check_match "up: controller の名前は gtune の既存と同じ" "name: k3s-ov
 check_match "up: controller は自分の runner を数えない" '"k3s-,k3s-overflow-"' "$manifest"
 check_match "up: controller は元の commit の tag" "image: k3s-overflow-controller:${sha:0:12}" "$manifest"
 check_no_match "up: 置換漏れが無い" "__" "$manifest"
-check_match "up: runner イメージに commit の印" \
-    "label docker.io/library/gke-arc-runner:local io.cri-containerd.pinned=pinned dotfiles.source-ref=${sha}" "$(calls)"
+image_ref="dotfiles.build-ref=${sha}-$(cksum <"$DOTFILES_DIR/k3s-runner/Dockerfile" | cut -d' ' -f1)"
+check_match "up: runner イメージに commit と dotfiles 側の Dockerfile の印" \
+    "label docker.io/library/gke-arc-runner:local io.cri-containerd.pinned=pinned ${image_ref}" "$(calls)"
+check_match "up: 手順の元は base として作る" "--target arc -t gke-arc-runner:local-base $fixture" "$(calls)"
+check_match "up: base に dotfiles 側のツールを足して runner イメージにする" \
+    "docker build --build-arg BASE=gke-arc-runner:local-base -t gke-arc-runner:local -f $DOTFILES_DIR/k3s-runner/Dockerfile" "$(calls)"
 
 echo 4 >"$STATE/ars.k3s-overflow.max" # controller が開けている状態
 : >"$LOG"
@@ -353,6 +357,12 @@ check_eq "up 2 回目: 成功する" 0 "$rc"
 check_eq "up 2 回目: installer を再実行しない" 0 "$(count INSTALL_K3S_EXEC)"
 check_eq "up 2 回目: ビルドしない" 0 "$(count '^docker build')"
 check_match "up 2 回目: controller が書いた容量を保つ" "maxRunners=4" "$(helm_args k3s-overflow)"
+
+# dotfiles 側の Dockerfile が違う版で作ったイメージは作り直す
+echo "docker.io/library/gke-arc-runner:local type sha256:x 1GiB linux/amd64 dotfiles.build-ref=${sha}-0" >"$STATE/images"
+: >"$LOG"
+run up
+check_eq "dotfiles 側の Dockerfile が変われば作り直す" 1 "$(count '^docker build --build-arg BASE=')"
 
 : >"$LOG"
 run up SCALE_SET_LABELS=a
@@ -427,7 +437,7 @@ check_eq "ol: 成功する" 0 "$rc"
 check_match "ol: server の起動引数" \
     "INSTALL_K3S_EXEC=server --disable=traefik --disable=servicelb --node-ip=100.64.0.2 --flannel-iface=tailscale0 --kubelet-arg=system-reserved=cpu=1,memory=1536Mi sh " "$(calls)"
 args="$(helm_args k3s-ol)"
-for want in "runnerGroup=Default" "maxRunners=5" \
+for want in "runnerGroup=k3s-ol" "maxRunners=5" \
     'template.spec.containers[0].resources={"requests":{"cpu":"3","memory":"3Gi"}}' \
     'template.spec.initContainers[2].resources={"requests":{"cpu":"1","memory":"1Gi"}}'; do
     check_match "ol: helm の値 ${want}" "$want" "$args"
@@ -441,6 +451,21 @@ run up PROFILE=ol STUB_EXTRA_NODE=agent1 STUB_NODE_WITHOUT_IMAGE=agent1
 check_eq "イメージの無いノードがあれば拒否" 1 "$rc"
 check_match "無いノード名を出す" "agent1" "$out"
 check_eq "イメージの無いノードがあれば helm を変えない" 0 "$(count '^helm upgrade')"
+
+# Default group は明示しない限り立てない（取り外しは止めない）
+new_machine default_group
+for group in Default default; do
+    run up PROFILE=ol "RUNNER_GROUP=${group}"
+    check_eq "${group} group は拒否" 1 "$rc"
+done
+check_match "拒否したら外し方を出す" "K3S_ALLOW_DEFAULT_GROUP=yes" "$out"
+check_eq "Default group の拒否は何も入れない" "" "$(calls)"
+run up PROFILE=ol RUNNER_GROUP=Default K3S_ALLOW_DEFAULT_GROUP=yes
+check_eq "明示すれば Default group で立てる" 0 "$rc"
+check_match "明示しても警告する" "WARNING: Default group" "$out"
+check_match "明示した Default group を渡す" "runnerGroup=Default" "$(helm_args k3s-ol)"
+run remove PROFILE=ol RUNNER_GROUP=Default FORCE=yes
+check_eq "Default group でも取り外せる" 0 "$rc"
 
 # render は controller も出し、クラスタには触れない
 new_machine render
@@ -472,7 +497,8 @@ check_eq "agent: 成功する" 0 "$rc"
 check_match "agent: 起動引数" \
     "INSTALL_K3S_EXEC=agent --node-ip=100.64.0.2 --flannel-iface=tailscale0 --kubelet-arg=system-reserved=cpu=500m,memory=768Mi sh " "$(calls)"
 check_match "agent: token はパスで渡す" "K3S_TOKEN_FILE=/etc/rancher/k3s/agent-token" "$(calls)"
-check_match "agent: runner イメージをビルド" "--target arc -t gke-arc-runner:local" "$(calls)"
+check_match "agent: runner イメージをビルド" \
+    "docker build --build-arg BASE=gke-arc-runner:local-base -t gke-arc-runner:local " "$(calls)"
 check_no_match "agent: token の中身はどこにも出ない" "$secret" "$(calls)$out"
 # 参加後は token の複製を消すので、再実行は K3S_URL / token 無しで通る
 rm "$tmp/agent/token"
@@ -518,7 +544,7 @@ check_eq "remove: 削除中の scale set の Secret を消さない" 0 "$(count 
 # --- 拒否は副作用の前 ---------------------------------------------------------------
 new_machine invalid
 for bad in SCALE_SET_NAME=Bad_Name MAX_RUNNERS=0 MAX_RUNNERS=100 RUNNER_MODE=x RUNNER_CPU=1x RUNNER_MEMORY=2G \
-    'SCALE_SET_LABELS=a,,b' GITHUB_ORG=a/b 'RUNNER_GROUP=a,b' PROFILE=none STUB_UID=0; do
+    'SCALE_SET_LABELS=a,,b' GITHUB_ORG=a/b 'RUNNER_GROUP=a,b' K3S_ALLOW_DEFAULT_GROUP=1 PROFILE=none STUB_UID=0; do
     run up "$bad"
     check_eq "不正な値を拒否: ${bad}" 1 "$rc"
 done

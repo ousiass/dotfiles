@@ -20,6 +20,7 @@ load_config() {
     fi
     : "${SCALE_SET_NAME=k3s-overflow}"
     : "${RUNNER_GROUP=k3s-overflow}"
+    : "${K3S_ALLOW_DEFAULT_GROUP=}"
     : "${RUNNER_MODE=overflow}"
     : "${MAX_RUNNERS=6}"
     : "${RUNNER_CPU=1}" "${RUNNER_MEMORY=2Gi}"
@@ -57,6 +58,7 @@ validate_config() {
     match K3S_FLANNEL_IFACE '^[A-Za-z0-9._-]*$'
     match K3S_NODE_IP '^[0-9.]*$'
     match K3S_ALLOW_USERNS '^(yes)?$'
+    match K3S_ALLOW_DEFAULT_GROUP '^(yes)?$'
     match K3S_SERVER_RESERVED '^[A-Za-z0-9=.,-]*$'
     match K3S_AGENT_RESERVED '^[A-Za-z0-9=.,-]*$'
     match ARC_HOME '^/.'

@@ -14,7 +14,17 @@ K3S_RUNNER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=drain.sh
 . "${K3S_RUNNER_DIR}/drain.sh"
 
+# Default group は、対象を限らなければ org の全リポジトリ（作成時は private だけ）のジョブを受ける。
+# ジョブは privileged の Pod で動くので、明示しない限り使わせない。
+check_runner_group() {
+    [ "$(printf '%s' "$RUNNER_GROUP" | tr '[:upper:]' '[:lower:]')" = default ] || return 0
+    [ "$K3S_ALLOW_DEFAULT_GROUP" = yes ] ||
+        die "RUNNER_GROUP が ${RUNNER_GROUP} です。対象のリポジトリを限った runner group を作って RUNNER_GROUP=<名前> を渡してください（docs/k3s-runner.md）。承知のうえで使うなら K3S_ALLOW_DEFAULT_GROUP=yes"
+    printf 'WARNING: %s group に入れます（K3S_ALLOW_DEFAULT_GROUP=yes）。group の対象の全リポジトリのジョブがノードの root を使えます\n' "$RUNNER_GROUP" >&2
+}
+
 cmd_up() {
+    check_runner_group
     preflight_k3s server
     require_docker
     load_credentials

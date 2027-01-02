@@ -124,19 +124,25 @@ import_image() {
     sudo k3s ctr images label "docker.io/library/${image}" io.cri-containerd.pinned=pinned "$@" >/dev/null
 }
 
-# build_runner_image [force]
+# build_runner_image [force]: 手順の元の arc stage に、k3s-runner/Dockerfile のツールを足す。
 build_runner_image() {
-    local sha secret
+    local sha tools ref secret base="${RUNNER_IMAGE}-base"
     sha="$(source_sha)"
-    if [ -z "${1:-}" ] && image_in_k3s "docker.io/library/${RUNNER_IMAGE}" "dotfiles.source-ref=${sha}"; then
+    # 手順の元の commit か k3s-runner/Dockerfile が変わったら作り直す。
+    tools="$(cksum <"${K3S_RUNNER_DIR}/Dockerfile")"
+    ref="dotfiles.build-ref=${sha}-${tools%% *}"
+    if [ -z "${1:-}" ] && image_in_k3s "docker.io/library/${RUNNER_IMAGE}" "$ref"; then
         log "${RUNNER_IMAGE} は最新です"
         return 0
     fi
     secret=()
     [ -z "${GH_TOKEN:-}" ] || secret=(--secret "id=gh_token,env=GH_TOKEN")
     # --no-cache-filter: arc stage の apt の cache が残ると、mirror から消えたパッケージ一覧を使い続ける。
-    docker build --pull --no-cache-filter arc ${secret[@]+"${secret[@]}"} --target arc -t "$RUNNER_IMAGE" "$SRC"
-    import_image "$RUNNER_IMAGE" "dotfiles.source-ref=${sha}"
+    docker build --pull --no-cache-filter arc ${secret[@]+"${secret[@]}"} --target arc -t "$base" "$SRC"
+    # --pull は付けない（base はこのマシンにだけある）。
+    docker build ${secret[@]+"${secret[@]}"} --build-arg "BASE=${base}" -t "$RUNNER_IMAGE" \
+        -f "${K3S_RUNNER_DIR}/Dockerfile" "$K3S_RUNNER_DIR"
+    import_image "$RUNNER_IMAGE" "$ref"
 }
 
 # build_controller_image [force]: CONTROLLER_IMAGE を設定する。tag は元の commit ごと（変わったときだけ入れ替わる）。
