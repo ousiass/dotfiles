@@ -205,6 +205,7 @@ CI fix agent のプロンプトは通常モードのものをそのまま使う�
   レポートと PR 本文に「マージ後に close する Issue」として番号を列挙し、コマンドをそのまま貼れる形で示す:
   `gh issue close <a> <b> --comment "Closed by PR #<PR>（single-pr sweep / integration branch: <int_branch>）"`
   `split-from:` の親 Issue も、兄弟が全部含まれているなら同じリストに載せる
+- **`$base_branch` がリポジトリの既定のブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）でない、または確かめられないときは、子の Issue も親 Issue も close しない。** 見出し「マージ後に close する Issue」の一覧は同じように作るが、番号は `- #a` の箇条書きにして `gh issue close` のコマンドは載せず、一覧の前に「ベースが既定のブランチでないため、この PR のマージの時点では閉じません」と書く（この文の行には番号を書かない。Nefos Base は番号と同じ行の「閉じません」を、閉じない指定として読む）
 - `git worktree prune`
 - レポート冒頭の Summary に必ず入れる:
   ```

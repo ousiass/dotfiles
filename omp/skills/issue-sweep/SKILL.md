@@ -593,22 +593,27 @@ PR #<PR番号>（branch: <branch>）の CI で以下の check が失敗しまし
 
 #### 2-4. Issue を close（sweep 限定の振る舞い）
 
-マージ完了後、**バッチ内の全 Issue を** 明示的に close する（1 PR が複数 Issue を閉じる）:
+マージ完了後、**PR のベースがリポジトリの既定のブランチのときだけ**、バッチ内の全 Issue を明示的に close する（1 PR が複数 Issue を閉じる）:
 
 ```bash
-for n in $batch_issues; do
-  gh issue close "$n" --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${ci_respawns})" || true
-done
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR番号> --json baseRefName --jq .baseRefName)
+if [[ -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
+  for n in $batch_issues; do
+    gh issue close "$n" --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${ci_respawns})" || true
+  done
+fi
 sweep_notify "Merged" "#$(echo $batch_issues | tr ' ' ',') (PR #${PR}, $(( $(date +%s) - start_ts ))s)" ":white_check_mark:"
 ```
 
 - 親 sub-skill 群は意図的に `Closes #N` を使わない設計だが、sweep ではマージ → close を直結したいので sweep 側で補う
 - `split-from:#<parent>` ラベルが付いた子 Issue の場合、すべての兄弟が close されたかチェックし、全 close なら親も `gh issue close <parent> --comment "All split children merged"` で閉じる
+- **ベースが既定のブランチでない、またはどちらかを確かめられないときは、子の Issue も親 Issue も close しない。** close しなかった番号はレポートに列挙し、2-5 以降は同じように進める
 - close に失敗（権限・既に closed 等）してもキュー処理は続行する
 
 #### 2-5. キュー削除 + state.json 更新
 
-**Issue close 完了後、そのバッチの分だけ実行する**（in-flight は完了時刻が揃わないので先頭行決め打ちで消さない）:
+**2-4 の完了後、そのバッチの分だけ実行する**（in-flight は完了時刻が揃わないので先頭行決め打ちで消さない）:
 
 ```bash
 grep -vxF "$batch_line" "$SWEEP_DIR/queue.txt" > "$SWEEP_DIR/queue.tmp" \

@@ -61,8 +61,11 @@ while true; do
   sleep 60
 done
 
-# On merge success, close the linked Issues
-if [[ "$state" == "MERGED" ]]; then
+# On merge success, close the linked Issues. When the PR's base is not the repository's default branch,
+# or it cannot be determined, close neither the child Issues nor the parent Issue (say so in the report)
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view "$pr_number" --json baseRefName --jq .baseRefName)
+if [[ "$state" == "MERGED" && -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
   closing_issues=$(gh pr view "$pr_number" --json closingIssuesReferences -q '.closingIssuesReferences[].number')
   for issue in $closing_issues; do
     gh issue close "$issue" --comment "Closed by PR #${pr_number} (refined and merged via /${skill_name}, iters=${iter})"
