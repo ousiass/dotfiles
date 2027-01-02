@@ -40,6 +40,16 @@ Skill that autonomously implements multiple GitHub Issues back to back. It write
 - The Stop / SessionStart Hooks in `settings.json` are enabled
 - The base branch is **confirmed with the user in phase P-0** (`../sweep-common-en/branch-preflight.md`). Whatever HEAD was at startup, never adopt it as the base by guessing
 
+## Rules to follow
+
+- Commit with `git commit -s`. Push with `git push origin HEAD:refs/heads/<branch>`
+- Do not force push, rebase, amend, squash, or reset. Do not pass `--no-verify`. Do not override `core.hooksPath`. If a hook fails, do not bypass it; fix the cause (stop only if it cannot be fixed)
+- If a git hook (pre-commit / pre-push) fails, investigate the cause and fix it without bypassing. Stop only when it cannot be fixed
+- If the cause is an unprepared new worktree (dependencies not installed, not using the tool version the repository specifies. Example: `GOTOOLCHAIN=go1.26.12` / `go.mod` toolchain), prepare without asking and re-run the same commit / push
+- Hook-failure repair attempts are at most 3. Stop only when that limit is exceeded, or when the failure needs the user's action (secrets, permissions, billing)
+- **Do not delete or skip tests to make them pass.** Do not skip, disable, or erase test expectations either. If that is the only remaining option, stop with status `判断待ち` and the reason "テストを消す・飛ばすしか無い"
+- **When secrets, permissions, billing, or other user action is required, stop** with status `判断待ち` and a reason that starts with "利用者の操作が要る："
+
 **Location of `.sweep/` (always set first):** to see the same files as sub-skills running inside worktrees, **always point at the main repository side**:
 
 ```bash
@@ -409,6 +419,7 @@ Steps:
    lighten Plan for Issues with explicit scope). `--no-pr` = do not create a PR, since the caller creates one.
    **Do not use the wt versions (/impl-wt, /bug-fix-wt)** (the worktree was already created in 1; calling a wt version would create a second one).
    Strictly observe the other forbidden actions of each sub-skill (skipping tests, silent skips, not filing out-of-scope findings as issues).
+   On hook failure, follow "Rules to follow". If a git hook (pre-commit / pre-push) fails, do not bypass it with `--no-verify` or by overriding `core.hooksPath`; investigate the cause and fix it. If the cause is an unprepared new worktree (dependencies not installed, specified tool version unused. Example: `GOTOOLCHAIN=go1.26.12` / `go.mod` toolchain), prepare without asking and re-run the same commit / push. Hook-failure repair attempts are at most 3. Stop only when that limit is exceeded, or when secrets, permissions, billing, or other user action is required. Do not delete, skip, or relax tests to make a hook pass.
 3. When all Issues are implemented, push and create **exactly one PR** with `gh pr create --base <base_branch>`:
    - Include all Issue numbers in the title
    - List all target Issues in the body, with one line each on what was done for each Issue
@@ -475,7 +486,7 @@ The following checks failed in CI for PR #<PR number> (branch: <branch>):
 Task:
 1. Switch to the target branch with `git fetch && git checkout <branch>` (reuse an existing worktree if any).
 2. Fetch the failed checks' logs with `gh run view --log-failed --job <job-id>` etc. and identify the cause.
-3. Push a fix commit. Add tests if needed.
+3. Push a fix commit. Add tests if needed. On hook failure, follow "Rules to follow". If a git hook (pre-commit / pre-push) fails, do not bypass it with `--no-verify` or by overriding `core.hooksPath`; investigate the cause and fix it. If the cause is an unprepared new worktree (dependencies not installed, specified tool version unused. Example: `GOTOOLCHAIN=go1.26.12` / `go.mod` toolchain), prepare without asking and re-run the same commit / push. Hook-failure repair attempts are at most 3. Stop only when that limit is exceeded, or when secrets, permissions, billing, or other user action is required. Do not delete, skip, or relax tests to make a hook pass.
 4. Pushing is enough (the main thread watches the CI re-run turn green and merges directly).
 5. When done, return:
    {"pr_number": <N>, "fixed": true, "commit": "<sha>"}
@@ -569,6 +580,7 @@ While waiting, the main thread does only `sleep` + `gh` / `jq` and does not "thi
 - **Swallowing the base refresh with `|| true` / cutting a worktree from the local `<base>`** (detect the failure and skip launching. The fork point is always `origin/<base>` right after the fetch. Moving the owner's checkout with `git pull --ff-only` is also forbidden)
 - **Implementing in the main repository without creating a worktree** (the main cause of direct commits to the base branch. If creation fails, give up that batch)
 - **Automatically fixing a state caught by the pre-guard with `git reset` / `git checkout -f` and continuing** (hand it back to a human)
+- **Bypassing a failed git hook with `--no-verify` or by overriding `core.hooksPath` / aborting without investigating the cause** (do not bypass; fix the cause. If the worktree is unprepared, prepare and re-run the same commit / push. At most 3 repair attempts)
 - Changing the base branch midway
 
 **Queue / merge**

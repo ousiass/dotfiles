@@ -80,7 +80,7 @@ k3s-runner-remove: ## scale set を停止して取り外す（FORCE=yes で停�
 k3s-uninstall: ## k3s ごと消す（CONFIRM=yes が必須）
 	./k3s-runner/k3s-runner.sh uninstall
 
-test: ## 回帰テストを実行（k3s-runner / cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること / fish の conf.d が /mnt/nvme/tmp のあるマシンだけ TMPDIR を設定し、指定済みの値は上書きしないこと）
+test: ## 回帰テストを実行（k3s-runner / cleanup.sh / runner-path-guard.sh / runner-host-setup.sh / runner-tools-install.sh / swarm-console の install / agent-skills のリンク / cloudflared の apt ソース / bash 3.2 可搬性 / evals の dry 配線 / ousiass-design スキルの同期と検出レシピ / スキルに omp 自身への /exit 指示が無いこと / issue-ready の結果 JSON（区分 category を含む）・pr-batch の進み具合コメントの契約 / merge-sweep の 3 か所の同期と禁止事項の文面・進み具合と最終報告のコメントの例・ベースが違う PR を外さないこと / desktop-qa の MCP クライアント / git 事前ガードと閉じキーワード検査 / merge-sweep の補助スクリプト（stage の許可リスト・結果コメントの必須化・mktemp・3 版の同期） / pr-flow の引数の解釈・マージの条件（gh をスタブにして head SHA の一致・CI・コンフリクトを確かめ、条件を満たすときだけ --merge --match-head-commit でマージすること）と 3 か所の同期 / 実装開始前のベース最新化（worktree を origin/<base> 起点にし、issue-sweep の最新化の失敗を黙殺しないこと・pr-flow の最新ベース取り込みの基準）の 3 か所の同期 / issue-sweep の git フック失敗時は迂回せず原因を直し、準備不足なら準備して再実行することの 3 か所と -en の同期 / spinoff の起票に上限が無く、残った draft を起票すること / omp の thinking が task は medium、主セッション等は high であること / fish の conf.d が /mnt/nvme/tmp のあるマシンだけ TMPDIR を設定し、指定済みの値は上書きしないこと）
 	./tests/cleanup_test.sh
 	./tests/runner_path_guard_test.sh
 	./tests/runner_host_setup_test.sh
@@ -97,6 +97,7 @@ test: ## 回帰テストを実行（k3s-runner / cleanup.sh / runner-path-guard.
 	./tests/issue_ready_pr_batch_test.sh
 	./tests/pr_flow_test.sh
 	./tests/base_refresh_skills_test.sh
+	./tests/issue_sweep_hook_repair_test.sh
 	./tests/merge_sweep_scripts_test.sh
 	./tests/spinoff_issue_test.sh
 	./tests/omp_model_roles_test.sh
