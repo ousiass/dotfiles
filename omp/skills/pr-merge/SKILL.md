@@ -73,6 +73,8 @@ OK が出たあとの PR を、期待 head・Issue 一覧・理由・base を渡
 
 5. **一覧の Issue だけ close する**（1 件ずつ）
 
+   `base` がリポジトリの既定のブランチ（`gh repo view <repo> --json defaultBranchRef --jq .defaultBranchRef.name`）でない、または確かめられないときは、`issues` に指定があっても子の Issue も親 Issue も close せず、この手順を飛ばして理由を報告する。
+
    ```bash
    gh issue view <I> -R <repo> --json state,stateReason
    gh issue close <I> -R <repo> --reason completed        # not_planned は "not planned"

@@ -206,7 +206,7 @@ worktree は作成済みです。以降のすべての作業を <wt の絶対パ
 
 | mode | 実行すること |
 |---|---|
-| multi-pr | `issue-sweep` の 2-0（PR 一覧は `head:design/` と `head:sweep/design-` の両方で絞る）/ 2-3（判定表・CI fix プロンプト）/ 2-6 / 2-7 / 2-8 をそのまま使う。2-4 の Issue close はバッチの全 Issue（親 Issue 判定は不要）。マージは `gh pr merge --merge --delete-branch`。**冪等性チェックのブランチ名は `design/#<バッチ最後の Issue>`**（フェーズ3-2 の spinoff 実装は `sweep/design-spin-<バッチ先頭の Issue>`） |
+| multi-pr | `issue-sweep` の 2-0（PR 一覧は `head:design/` と `head:sweep/design-` の両方で絞る）/ 2-3（判定表・CI fix プロンプト）/ 2-6 / 2-7 / 2-8 をそのまま使う。2-4 の Issue close はバッチの全 Issue（親 Issue 判定は不要。PR のベースが既定のブランチでないときは close しない条件は 2-4 と同じ）。マージは `gh pr merge --merge --delete-branch`。**冪等性チェックのブランチ名は `design/#<バッチ最後の Issue>`**（フェーズ3-2 の spinoff 実装は `sweep/design-spin-<バッチ先頭の Issue>`） |
 | single-pr | `single-branch-mode.md` S-1 の統合（**必ず直列**の `git merge --no-ff`、競合は rebase agent 1 回 → 諦め）。Issue は close しない。CI は最終 PR で 1 回 |
 
 metrics は `issue-sweep` の `metrics.jsonl` ではなく **`design-metrics.jsonl`** に書く（`design-sweep-check` 行と同居させ、混ぜないために `source` で区別）:
@@ -275,7 +275,7 @@ check のループが終わった（terminal 理由が確定した）あとに 1
    ```
 4. レポート `$SWEEP_DIR/report-ousiass-design-sweep-<ts>.md` を書く。必須項目: Summary（mode・base・統合ブランチと PR URL・最終 status と reason〔state.json の `termination_reason`〕・check 回数）/ 反復ごとの推移（`design-sweep-check` 行の iter・new_issues・counts を表に）/ 残りの open Issue（`ousiass-design-sweep` ラベル。stuck は別掲）/ **最終 check の `unchecked`**（「問題なし」と書かない）/ `guide_drift`（Issue にしない。チャットで報告）/ **spinoff**（実装して merged / integrated にした Issue、未実装で諦めた Issue と理由、重複で触らなかった Issue、**上限などで起票されなかった `skipped`（タイトルと理由。0 件でも「なし」と書く）**、`[ガイド提案]`、3-2 中に新しく出たもの。「spinoff 実装後は未 check」）
 5. `rm -f "$SWEEP_DIR/lock"`、`notify.url` があれば `../sweep-common/notifications.md` で通知
-6. ユーザーに報告（日本語。CLAUDE.md の `## 完了報告` の欄に従う。single-pr は PR が open のまま返ること、CI 結果、マージ後に close する Issue をそのまま貼れるコマンドで示す）
+6. ユーザーに報告（日本語。CLAUDE.md の `## 完了報告` の欄に従う。single-pr は PR が open のまま返ること、CI 結果、マージ後に close する Issue をそのまま貼れるコマンドで示す。ベースが既定のブランチでないときは `single-branch-mode.md` の S-3 に従い、コマンドを示さない）
 
 ## 禁止行動
 

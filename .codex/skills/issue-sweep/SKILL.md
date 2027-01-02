@@ -326,19 +326,24 @@ done
 
 ### 2-5. Issue を close（sweep 限定の振る舞い）
 
-マージ完了後、対応する Issue を明示的に close する。CI 再実行回数も併記して監査性を上げる:
+マージ完了後、**PR のベースがリポジトリの既定のブランチのときだけ**、対応する Issue を明示的に close する。CI 再実行回数も併記して監査性を上げる:
 
 ```bash
-gh issue close <n> --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${respawn_count})"
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR番号> --json baseRefName --jq .baseRefName)
+if [[ -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
+  gh issue close <n> --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${respawn_count})"
+fi
 sweep_notify "Merged" "#${n} (PR #${PR}, $(( $(date +%s) - start_ts ))s)" ":white_check_mark:"
 ```
 
 - 親 sub-skill 群（impl-wt 等）は意図的に `Closes #N` を使わない設計だが、sweep ではマージ → close を直結したいので sweep 側で補う
 - `split-from:#<parent>` ラベルが付いた子 Issue の場合、すべての兄弟 Issue が close されたかチェックし、全 close なら親 Issue も `gh issue close <parent> --comment "All split children merged"` で閉じる
+- **ベースが既定のブランチでない、またはどちらかを確かめられないときは、子の Issue も親 Issue も close しない。** close しなかった番号はレポートに列挙し、2-6 以降は同じように進める
 - close に失敗（権限・既に closed 等）してもキュー処理は続行する
 
 ### 2-6. キューから先頭行を削除 + state.json 更新
-**Issue close 完了後に実行**:
+**2-5 の完了後に実行**:
 ```bash
 sed -i '1d' .sweep/queue.txt
 

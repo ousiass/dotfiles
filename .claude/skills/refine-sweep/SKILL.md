@@ -90,7 +90,7 @@ source "$SWEEP_DIR/prelude.sh"
 
 1. `$SWEEP_DIR/lock` が存在し timestamp が 2 時間以内 → 「他 sweep 実行中」と表示し終了
 2. それ以外は `mkdir -p "$SWEEP_DIR" && echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"`
-3. `$SWEEP_DIR/state.json` を初期化:
+3. `$SWEEP_DIR/state.json` を初期化（`: > "$SWEEP_DIR/merged-open.txt"` で「マージ済みだが close しない Issue」の一覧も空にする。2-5-5）:
    ```bash
    jq -n --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson hc "$hard_cap" --argjson mm "$max_minor" '{
      skill: "refine-sweep",
@@ -254,8 +254,8 @@ jq --argjson iter "$iter" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-counts=$(gh issue list --label refine-sweep --state open --limit 500 --json labels \
-  | jq -c '[.[] | [.labels[].name]] as $all
+counts=$(gh issue list --label refine-sweep --state open --limit 500 --json number,labels \
+  | jq -c --slurpfile merged "$SWEEP_DIR/merged-open.txt" '[.[] | select(.number | IN($merged[]) | not) | [.labels[].name]] as $all
     | { critical: ([$all[] | select(index("severity:critical"))] | length),
         major:    ([$all[] | select(index("severity:high"))]     | length),
         minor:    ([$all[] | select(index("severity:critical") or index("severity:high") | not)] | length),
@@ -295,7 +295,7 @@ label=`refine-sweep` の全 open Issue を **worktree で消化 → PR → CI �
 
 #### 2-5-0. キュー構築とドメイン推定
 
-open Issue を `$SWEEP_DIR/queue.txt` に 1 行 1 Issue で書き出す。各 Issue の本文からファイルパスを抽出（正規表現 `[a-zA-Z0-9_./-]+\.(go|ts|tsx|js|jsx|vue|sql|md|yaml|yml)`）してドメインを推定する:
+open Issue を `$SWEEP_DIR/queue.txt` に 1 行 1 Issue で書き出す（`merged-open.txt` の番号は書き出さない）。各 Issue の本文からファイルパスを抽出（正規表現 `[a-zA-Z0-9_./-]+\.(go|ts|tsx|js|jsx|vue|sql|md|yaml|yml)`）してドメインを推定する:
 
 - `db`: `migrations/`, `schema.sql`, `db/`, `prisma/`
 - `backend`: `apps/api/`, `api/`, `src/server/`, `*.go`
@@ -404,10 +404,16 @@ worktree は作成済みです。**以降のすべての作業を <wt の絶対�
 
 #### 2-5-5. Issue close + キュー削除 + metrics
 
-マージ完了後:
+マージ完了後、**PR のベースがリポジトリの既定のブランチのときだけ** close する。既定のブランチでない、またはどちらかを確かめられないときは、子の Issue も親 Issue も close せず、番号を `merged-open.txt` に残す（マージ済みなので 2-4 の集計・2-5-0 のキュー・fix_ineffective の比較から除く。レポートには close していないと書く）:
 
 ```bash
-gh issue close "<issue_num>" --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)" || true
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR> --json baseRefName --jq .baseRefName)
+if [[ -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
+  gh issue close "<issue_num>" --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)" || true
+else
+  echo "<issue_num>" >> "$SWEEP_DIR/merged-open.txt"
+fi
 grep -vxF "<issue_num>" "$SWEEP_DIR/queue.txt" > "$SWEEP_DIR/queue.tmp" && mv "$SWEEP_DIR/queue.tmp" "$SWEEP_DIR/queue.txt"
 jq -nc --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson iter "$iter" \
    --argjson issue "<issue_num>" --arg domain "<DOMAIN>" --argjson pr "<PR>" --arg status "merged" \
@@ -452,7 +458,8 @@ fi
 
 ```bash
 gh issue list --label refine-sweep --state open --limit 500 --json number,title,body,labels \
-  | jq -c '[.[] | select((.labels // []) | map(.name) | index("refine-sweep-stuck") | not)
+  | jq -c --slurpfile merged "$SWEEP_DIR/merged-open.txt" '[.[] | select(.number | IN($merged[]) | not)
+           | select((.labels // []) | map(.name) | index("refine-sweep-stuck") | not)
            | (.title + "|" + (.body // "" | tostring))] | sort | unique' \
   > "$SWEEP_DIR/issues-iter-${iter}.json"
 
@@ -552,7 +559,7 @@ elapsed=$(( $(date +%s) - $(date -d "$started_at" +%s) ))
 
 - **メインスレッド自身がコードを修正する / コミットする / PR を編集する**（CTO は実装に触らない）
 - **メインが CI 緑後にマージするのを忘れる / マージ完了を確認せず in-flight から外す**（agent は PR 作成までで返るので、メインが観測しないと PR が埋もれる）
-- **Issue を close せずに PR merge で済ませる**（メインが merge 直後に `gh issue close` を必ず実行する）
+- **Issue を close せずに PR merge で済ませる**（ベースが既定のブランチなら、メインが merge 直後に `gh issue close` を必ず実行する）
 - **agent プロンプトに埋められないプレースホルダ（`<worktree_path>` 等）を残す**（agent がガードを実行できず、ベースブランチ直コミットの検知が丸ごと落ちる）
 - **review agent に Issue 作成を止めさせる**（旧設計。現在は Issue 化が意図的設計）
 - **`checks_total == 0` を「CI 緑」とみなしてマージする**（PR 作成直後は check が 1 つも登録されていない。2 ラウンド連続 0 件を確認してから CI 無しと判定する）

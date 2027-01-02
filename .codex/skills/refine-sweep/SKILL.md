@@ -248,7 +248,7 @@ Issue #<issue_num> を実装 → PR 作成 → CI 緑待ち → merge → Issue 
    - 全 check 完了 ∧ FAILURE なし ∧ state=OPEN → `gh pr merge <PR> --merge --delete-branch` を実行
    - FAILURE あり ∧ pending=0 → impl-wt を再起動して修正 push（最大 3 回まで）
    - state=MERGED になったら break
-4. merge 成功後、`gh issue close #<issue_num> --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)"` で Issue を明示的に close
+4. merge 成功後、PR のベース（`gh pr view <PR> --json baseRefName`）がリポジトリの既定のブランチ（`gh repo view --json defaultBranchRef`）と同じときだけ、`gh issue close #<issue_num> --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)"` で Issue を明示的に close。違う、またはどちらかを確かめられないときは、子の Issue も親 Issue も close せず、`"closed": false` で返す
 5. 完了後に以下の JSON 1 行を最終メッセージとして返す
 
 成功: {"issue": <issue_num>, "domain": "<DOMAIN>", "pr_number": <N>, "merged": true, "closed": true, "failure": null}
@@ -259,7 +259,7 @@ Issue #<issue_num> を実装 → PR 作成 → CI 緑待ち → merge → Issue 
 - `.sweep/lock` を触らない
 - `/issue-sweep` や `/refine-sweep` を再帰起動しない（state 衝突）
 - `gh pr merge --auto` を使わない（CI 緑ポーリング → 直接マージ方式に統一）
-- impl-wt が `Closes #N` を使わない設計なので、merge 後の `gh issue close` を必ず自分で実行する
+- impl-wt が `Closes #N` を使わない設計なので、ベースが既定のブランチなら merge 後の `gh issue close` を必ず自分で実行する
 - JSON 1 行以外を最終メッセージに含めない
 - 内部 log をメインに残さない
 - ユーザー確認で停止しない
@@ -271,6 +271,9 @@ Issue #<issue_num> を実装 → PR 作成 → CI 緑待ち → merge → Issue 
 # 各 wave で並列起動したサブエージェントの JSON を集約
 closed_count=$(echo "$wave_results" | jq '[.[] | select(.closed == true)] | length')
 failed_ids=$(echo "$wave_results" | jq -r '[.[] | select(.failure != null) | .issue] | join(" ")')
+# マージしたが close しなかった Issue（ベースが既定のブランチでない）。マージ済みなので、以後の閾値判定の件数・wave・
+# fix_ineffective の比較から除き、レポートには close していないと書く
+echo "$wave_results" | jq -r '.[] | select(.merged and (.closed | not)) | .issue' >> .sweep/merged-open.txt
 
 # stuck 判定（同じ issue が 2 反復連続で failure）
 prev_failed_file=".sweep/failed-iter-$((iter-1)).txt"
@@ -385,7 +388,7 @@ mkdir -p .sweep
 - **review サブエージェントに Issue 作成を止めさせる**（旧設計。現在は Issue 化が意図的設計）
 - **fix サブエージェントが `impl-wt` スキルを呼ばず自前で PR を作る**（impl-wt に一任することでフローを統一）
 - **fix サブエージェントが `gh pr merge --auto` を使う**（CI 緑ポーリング → 直接 `--merge` に統一）
-- **fix サブエージェントが Issue を close せずに PR merge で済ませる**（`Closes #N` 記法 or 明示的な `gh issue close` で必ず close）
+- **ベースが既定のブランチなのに fix サブエージェントが Issue を close せずに PR merge で済ませる**（`Closes #N` 記法 or 明示的な `gh issue close` で必ず close）
 - **周回数ベースで早期に打ち切る**（打ち切りは `fix_ineffective` か `hard_cap` のみ）
 - `hard_cap` に到達しても無限ループする
 - **最終 review 1 回だけで `clean` を宣言する**（3-1 の double-confirm で 2 回連続 0 を確認してから terminal 化）

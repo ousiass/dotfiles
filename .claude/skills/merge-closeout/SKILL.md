@@ -18,7 +18,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
 | 引数 | 意味 |
 |------|------|
 | `<PR>` | PR 番号（必須） |
-| `--close "#12 #13"` | マージ後に close する Issue。ここに書いた番号**だけ**を close する。空白・カンマ区切り、`#` は省略可。無ければ Issue を一切 close しない（`gh issue close` を実行しない） |
+| `--close "#12 #13"` | マージ後に close する Issue。ここに書いた番号**だけ**を close する。空白・カンマ区切り、`#` は省略可。無ければ Issue を一切 close しない（`gh issue close` を実行しない）。PR のベースがリポジトリの既定のブランチでないときは、指定があっても close しない |
 | `--head <SHA>` | マージしてよい head（40 桁）。渡されたら PR の `headRefOid` と一致を確かめ、`--match-head-commit` 付きでマージする |
 | `--yes` | 手順 2 の確認カードを出さずに進める（手順 1 の確認は省かない） |
 
@@ -49,6 +49,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
    - CI が全部成功（failure・pending があればマージしない）
    - `--head` があれば、`headRefOid` と完全一致する。違えばマージせず、両方の SHA を報告して止まる（確認の手順は `omp-done-check`）
    - `--close` のうち、すでに closed のものは `gh issue view <N> --json state --jq .state` で調べ、手順 4 で飛ばす
+   - **ベースが既定のブランチか**: `baseRefName` を `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name` と比べる。違う、またはどちらかを取れないときは、`--close` があっても、子の Issue も親 Issue も close しない（マージは進める。手順 4 を飛ばす）
    - **自動 close の検出**（close 対象の選定ではなく、検出だけ）: PR 本文の `Closes #N` などの紐付けを読み取り専用で見る。`baseRefName` がデフォルトブランチ（`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`）と同じとき、紐付いた Issue のうち OPEN で `--close` に無いものがあれば、マージすると GitHub が自動で閉じてしまう。マージせず、その番号を報告して止める（`--close` に足すか、PR 本文の紐付けを外してから呼び直してもらう）
 
      ```bash
@@ -58,7 +59,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
        -f query='query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){closingIssuesReferences(first:50){nodes{number}}}}}' \
        --jq '[.data.repository.pullRequest.closingIssuesReferences.nodes[].number]'
      ```
-2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」）を添える。承認が出るまでマージしない
+2. **悠太さんの確認を取る**（`--yes` があれば省く）: 確認カードを出す。PR 番号、head、CI の結果、`--close` の Issue 一覧（無ければ「close しない」。ベースが既定のブランチでないときは「close しない（ベースが既定のブランチでない）」）を添える。承認が出るまでマージしない
 3. **通常のマージコミットでマージする**
 
    マージの**前**に、いまの最新タグ・Release を控える（手順 6 で新しく出たかを比べる）。
@@ -73,7 +74,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
    ```
 
    `--squash` と `--rebase` は使わない。
-4. **`--close` の Issue だけを close する**: `--close` が無ければこの手順は丸ごと飛ばす（`gh issue close` を実行しない）。
+4. **`--close` の Issue だけを close する**: `--close` が無いとき、または手順 1 でベースが既定のブランチでない（確かめられない）ときは、この手順は丸ごと飛ばす（`gh issue close` を実行しない）。
 
    1 件ずつ、完了として閉じる。すでに closed のものは飛ばす:
 
@@ -122,7 +123,7 @@ PR を、確認 → 通常のマージコミットでマージ → `--close` で
 PR #<番号> をマージしました。
 - マージ方式: マージコミット（head: <SHA>）
 - close した Issue: #<N>(CLOSED, completed), #<M>(CLOSED, completed) ／ すでに closed だったもの: #<K> ／ 無し（--close なし）
-- close しなかった Issue: #<L>(OPEN) ／ 無し
+- close しなかった Issue: #<L>(OPEN) ／ 無し（ベースが既定のブランチでないために `--close` の分を閉じなかったときは、その番号と理由）
 - base の CI（push）: <ワークフロー名> run <id>: <success|failure|cancelled|pending> ／ run なし
 - 自動リリース: <ワークフロー名> run <id>: <結果> ／ リリースのワークフローなし
 - 新しいタグ・Release: <タグ>（<Release の URL>） ／ 出なかった（理由: <...>） ／ リリースのワークフローなし
@@ -133,6 +134,7 @@ PR #<番号> をマージしました。
 - マージは `gh pr merge <PR> --merge` だけ（`--head` があれば `--match-head-commit <SHA>` を足す）。`--squash` / `--rebase` / `--auto` は使わない
 - `--yes` が無いとき、確認カードの承認なしにマージしない
 - `gh issue close` は `--close` に書かれた番号にだけ、理由 `completed` で実行する。`--close` が無ければ実行しない
+- PR のベースがリポジトリの既定のブランチでない、または確かめられないときは、子の Issue も親 Issue も close しない
 - マージ後は、base の push で動く CI と自動リリースのワークフローが終わるまで `gh run watch` で待ってから終える。リリースは手動で出さない（`gh release create`・タグの push をしない）
 - base の CI・リリースを待つ途中経過は報告しない
 

@@ -288,7 +288,10 @@ while true; do
 done
 
 # マージ成功時、リンクされた Issue を close
-if [[ "$state" == "MERGED" ]]; then
+# PR のベースがリポジトリの既定のブランチでない、または確かめられないときは、子の Issue も親 Issue も close しない
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR> --json baseRefName --jq .baseRefName)
+if [[ "$state" == "MERGED" && -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
   closing_issues=$(gh pr view <PR> --json closingIssuesReferences -q '.closingIssuesReferences[].number')
   for issue in $closing_issues; do
     gh issue close "$issue" --comment "Closed by PR #${pr_number} (refined and merged via /refine, iters=${iter})"

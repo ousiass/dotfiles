@@ -489,22 +489,27 @@ Reply rule: include nothing other than the JSON above in the final message.
 
 #### 2-4. Close Issues (sweep-only behavior)
 
-After the merge completes, explicitly close **all Issues in the batch** (1 PR closes multiple Issues):
+After the merge completes, **only when the PR's base is the repository's default branch**, explicitly close **all Issues in the batch** (1 PR closes multiple Issues):
 
 ```bash
-for n in $batch_issues; do
-  gh issue close "$n" --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${ci_respawns})" || true
-done
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR番号> --json baseRefName --jq .baseRefName)
+if [[ -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
+  for n in $batch_issues; do
+    gh issue close "$n" --comment "Closed by PR #<PR番号> (merged via /issue-sweep, CI respawns=${ci_respawns})" || true
+  done
+fi
 sweep_notify "Merged" "#$(echo $batch_issues | tr ' ' ',') (PR #${PR}, $(( $(date +%s) - start_ts ))s)" ":white_check_mark:"
 ```
 
 - The parent sub-skills are designed not to use `Closes #N` on purpose, but the sweep wants merge → close tied directly, so the sweep supplements it
 - For a child Issue with the `split-from:#<parent>` label, check whether all siblings are closed, and if all are closed, also close the parent with `gh issue close <parent> --comment "All split children merged"`
+- **When the base is not the default branch, or either value cannot be determined, close neither the child Issues nor the parent Issue.** List the numbers left open in the report, and continue with 2-5 onward as usual
 - Continue queue processing even if the close fails (permissions, already closed, etc.)
 
 #### 2-5. Delete from queue + update state.json
 
-**Run after the Issue close completes, for that batch only** (in-flight completion times are not aligned, so do not delete the first line by fixed assumption):
+**Run after 2-4 completes, for that batch only** (in-flight completion times are not aligned, so do not delete the first line by fixed assumption):
 
 ```bash
 grep -vxF "$batch_line" "$SWEEP_DIR/queue.txt" > "$SWEEP_DIR/queue.tmp" \

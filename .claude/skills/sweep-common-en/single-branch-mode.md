@@ -205,6 +205,7 @@ Use the CI fix agent prompt of normal mode as is (just swap the branch to `$int_
   List the numbers in the report and PR body as "Issues to close after merge", presented in a form where the command can be pasted as is:
   `gh issue close <a> <b> --comment "Closed by PR #<PR>（single-pr sweep / integration branch: <int_branch>）"`
   Also put a `split-from:` parent Issue in the same list if all its siblings are included
+- **When `$base_branch` is not the repository's default branch (`gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`), or it cannot be determined, close neither the child Issues nor the parent Issue.** Still build the "Issues to close after merge" list, but write the numbers as `- #a` bullets without the `gh issue close` command, and state before the list that merging this PR does not close them yet because the base is not the default branch
 - `git worktree prune`
 - Always include in the Summary at the top of the report:
   ```

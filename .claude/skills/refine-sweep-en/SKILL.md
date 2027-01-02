@@ -94,7 +94,7 @@ source "$SWEEP_DIR/prelude.sh"
 
 1. If `$SWEEP_DIR/lock` exists and its timestamp is within 2 hours → show "another sweep is running" and exit
 2. Otherwise `mkdir -p "$SWEEP_DIR" && echo "$PPID:$(date +%s)" > "$SWEEP_DIR/lock"`
-3. Initialize `$SWEEP_DIR/state.json`:
+3. Initialize `$SWEEP_DIR/state.json` (also empty the list of "merged but left open Issues" with `: > "$SWEEP_DIR/merged-open.txt"`; see 2-5-5):
    ```bash
    jq -n --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson hc "$hard_cap" --argjson mm "$max_minor" '{
      skill: "refine-sweep",
@@ -258,8 +258,8 @@ jq --argjson iter "$iter" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 
 ```bash
 source "$SWEEP_DIR/prelude.sh"
-counts=$(gh issue list --label refine-sweep --state open --limit 500 --json labels \
-  | jq -c '[.[] | [.labels[].name]] as $all
+counts=$(gh issue list --label refine-sweep --state open --limit 500 --json number,labels \
+  | jq -c --slurpfile merged "$SWEEP_DIR/merged-open.txt" '[.[] | select(.number | IN($merged[]) | not) | [.labels[].name]] as $all
     | { critical: ([$all[] | select(index("severity:critical"))] | length),
         major:    ([$all[] | select(index("severity:high"))]     | length),
         minor:    ([$all[] | select(index("severity:critical") or index("severity:high") | not)] | length),
@@ -299,7 +299,7 @@ Carry every open Issue with label=`refine-sweep` all the way through **worktree 
 
 #### 2-5-0. Queue construction and domain inference
 
-Write the open Issues to `$SWEEP_DIR/queue.txt`, one Issue per line. Extract file paths from each Issue's body (regex `[a-zA-Z0-9_./-]+\.(go|ts|tsx|js|jsx|vue|sql|md|yaml|yml)`) and infer the domain:
+Write the open Issues to `$SWEEP_DIR/queue.txt`, one Issue per line (leave out the numbers in `merged-open.txt`). Extract file paths from each Issue's body (regex `[a-zA-Z0-9_./-]+\.(go|ts|tsx|js|jsx|vue|sql|md|yaml|yml)`) and infer the domain:
 
 - `db`: `migrations/`, `schema.sql`, `db/`, `prisma/`
 - `backend`: `apps/api/`, `api/`, `src/server/`, `*.go`
@@ -408,10 +408,16 @@ Strict rules:
 
 #### 2-5-5. Issue close + queue removal + metrics
 
-After the merge completes:
+After the merge completes, close **only when the PR's base is the repository's default branch**. When it is not, or either value cannot be determined, close neither the child Issue nor the parent Issue, and keep the number in `merged-open.txt` (it is merged, so exclude it from the 2-4 counts, the 2-5-0 queue and the fix_ineffective comparison; state in the report that it was not closed):
 
 ```bash
-gh issue close "<issue_num>" --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)" || true
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+pr_base=$(gh pr view <PR> --json baseRefName --jq .baseRefName)
+if [[ -n "$default_branch" && "$pr_base" == "$default_branch" ]]; then
+  gh issue close "<issue_num>" --comment "Closed by PR #<PR> (via /refine-sweep iter <iter>)" || true
+else
+  echo "<issue_num>" >> "$SWEEP_DIR/merged-open.txt"
+fi
 grep -vxF "<issue_num>" "$SWEEP_DIR/queue.txt" > "$SWEEP_DIR/queue.tmp" && mv "$SWEEP_DIR/queue.tmp" "$SWEEP_DIR/queue.txt"
 jq -nc --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson iter "$iter" \
    --argjson issue "<issue_num>" --arg domain "<DOMAIN>" --argjson pr "<PR>" --arg status "merged" \
@@ -456,7 +462,8 @@ At the end of each iteration, save the fingerprint set of open Issues with label
 
 ```bash
 gh issue list --label refine-sweep --state open --limit 500 --json number,title,body,labels \
-  | jq -c '[.[] | select((.labels // []) | map(.name) | index("refine-sweep-stuck") | not)
+  | jq -c --slurpfile merged "$SWEEP_DIR/merged-open.txt" '[.[] | select(.number | IN($merged[]) | not)
+           | select((.labels // []) | map(.name) | index("refine-sweep-stuck") | not)
            | (.title + "|" + (.body // "" | tostring))] | sort | unique' \
   > "$SWEEP_DIR/issues-iter-${iter}.json"
 
@@ -556,7 +563,7 @@ elapsed=$(( $(date +%s) - $(date -d "$started_at" +%s) ))
 
 - **The main thread itself modifies code / commits / edits PRs** (the CTO does not touch implementation)
 - **The main forgetting to merge after CI green / removing from in-flight without confirming merge completion** (the agent returns once the PR is created, so unless the main observes it the PR gets buried)
-- **Merging the PR without closing the Issue** (the main MUST run `gh issue close` right after merge)
+- **Merging the PR without closing the Issue** (when the base is the default branch, the main MUST run `gh issue close` right after merge)
 - **Leaving a placeholder that cannot be filled in the agent prompt (`<worktree_path>`, etc.)** (the agent cannot run the guard, and the entire detection of direct commits to the base branch falls)
 - **Stopping the review agent from creating Issues** (old design. Issue filing is now the intended design)
 - **Treating `checks_total == 0` as "CI green" and merging** (right after PR creation no check is registered yet. Judge "no CI" only after confirming 0 for 2 consecutive rounds)
