@@ -25,6 +25,16 @@ description: 複数のオープン Issue をキュー化し、Stop Hook と連�
 - `settings.json` の Stop / SessionStart Hook が有効
 - ベースブランチ（例: `develop`）にチェックアウト済み。各サブスキルはそのブランチをベースに PR を作る
 
+## 守ること
+
+- コミットは `git commit -s`。push は `git push origin HEAD:refs/heads/<branch>`
+- force push・rebase・amend・squash・reset をしない。`--no-verify` を付けない。`core.hooksPath` を上書きしない。フックが落ちたら迂回せず、原因を直す（直せなければ止める）
+- git フック（pre-commit / pre-push）が失敗したら、迂回せず原因を調べて直す。直せないときだけ止める
+- 失敗の原因が新しい worktree の準備不足（依存パッケージ未インストール、リポジトリが指定するツールの版を使っていない。例: `GOTOOLCHAIN=go1.26.12` / `go.mod` の toolchain）なら、確認を取らずに準備して同じ commit / push を再実行する
+- 修正の試行は最大 3 回。止めるのは上限を超えたとき、または利用者の対応が必要な失敗（秘密情報・権限・課金）のときだけ
+- **テストを消したり飛ばしたりして通さない。** テストの skip・無効化・期待値を消すこともしない。それしか手が無ければ止め、状態 `判断待ち`、理由を「テストを消す・飛ばすしか無い」にする
+- **シークレット・権限・課金など、利用者の操作が要るときは止め**、状態 `判断待ち`、理由の先頭を「利用者の操作が要る：」にする
+
 ## 状態管理 `.sweep/state.json`
 
 sweep 系スキル共通の進行状態ファイル。Stop Hook (`check-sweep-state.sh`) は `phase != "terminal"` の間（lock が新鮮な限り）停止をブロックする。**「キューが空っぽいから終わった」と推定で `phase=terminal` にしてはならない**。terminal 化前にキュー残数 = 0 と spinoff 検出済みを必ず確認し、`evidence` に当該 sweep で参照した metrics 行を append する。
@@ -222,6 +232,7 @@ Issue #<n> を1件、最後まで自律的に処理してください。メイ�
 2. 選択したスキルを呼び出し、Plan→Develop→Review→Commit→Push→PR 作成まで完了させる。
    `--base` は PR のマージ先で、worktree は最新の `origin/<base_branch>` から切られる（ローカルの `<base_branch>` や HEAD から切らせない）。前回の worktree／ブランチが残っていれば、スキルが最新の `origin/<base_branch>` との差分を確認して取り込む。
    各サブスキルの禁止行動（フェーズスキップ・テスト省略・サイレントスキップ・スコープ外発見の未 issue 化）は厳守。
+   フック失敗時は「守ること」に従う。git フック（pre-commit / pre-push）が失敗したら `--no-verify` や `core.hooksPath` の上書きで迂回せず、原因を調べて直す。新しい worktree の準備不足（依存パッケージ未インストール、指定ツール版の未使用。例: `GOTOOLCHAIN=go1.26.12` / `go.mod` の toolchain）なら、確認を取らずに準備して同じ commit / push を再実行する。修正の試行は最大 3 回。止めるのは上限を超えたとき、または秘密情報・権限・課金など利用者の対応が必要なときだけ。テストを削除・skip・緩和してフックを通さない。
 3. **PR 作成後、続けて `/refine --no-merge` を呼び出し、4 観点（code-review / doc-drift / spec-audit、HALT 検知時は halt-review）で並列レビューして critical/major=0 ∧ minor≤5 まで研磨させる。マージは行わせない（--no-merge）**。refine の最終結果から `refine_status` / `critical_remaining` / `major_remaining` / `minor_remaining` を取得する。
 4. **マージゲート判定**（必須）:
    - `critical_remaining == 0 ∧ major_remaining == 0` を満たす場合: **マージコマンドは叩かず PR 作成までで返す**（メインが CI 緑をポーリングして `gh pr merge <PR> --merge --delete-branch` を直接実行する）
@@ -250,7 +261,7 @@ PR #<PR番号>（branch: <branch>）の CI で以下の check が失敗しまし
 タスク:
 1. `git fetch && git checkout <branch>` で対象 branch に切り替える（既存 worktree があれば再利用）。
 2. 失敗 check のログを `gh run view --log-failed --job <job-id>` 等で取得し、原因を特定する。
-3. 修正コミットを push する。テストが必要なら追加する。
+3. 修正コミットを push する。テストが必要なら追加する。フック失敗時は「守ること」に従う。git フック（pre-commit / pre-push）が失敗したら `--no-verify` や `core.hooksPath` の上書きで迂回せず、原因を調べて直す。新しい worktree の準備不足（依存パッケージ未インストール、指定ツール版の未使用。例: `GOTOOLCHAIN=go1.26.12` / `go.mod` の toolchain）なら、確認を取らずに準備して同じ commit / push を再実行する。修正の試行は最大 3 回。止めるのは上限を超えたとき、または秘密情報・権限・課金など利用者の対応が必要なときだけ。テストを削除・skip・緩和してフックを通さない。
 4. push まででよい（メインが CI 再走の緑をポーリングして直接マージする）。
 5. 完了したら以下を返す:
    {"pr_number": <N>, "fixed": true, "commit": "<sha>"}
@@ -400,6 +411,7 @@ done
 - サブエージェントの返答 JSON 以外をメイン context に取り込もうとする（サブエージェント内部の Plan/Develop/Review ログをメインに残すのは禁止）
 - 「ここで停止します」「次に進む前に確認してください」とユーザー判断を待って止まる（Stop Hook が押し戻す）
 - ベースブランチを途中で変える
+- **git フックが落ちたときに `--no-verify` や `core.hooksPath` の上書きで迂回する / 原因を調べずに打ち切る**（迂回せず原因を直す。準備不足なら準備して同じ commit / push を再実行。修正は最大 3 回）
 - フェーズ0 の lock 取得をスキップする
 - **`.sweep/state.json` を `phase=terminal` にする前にキュー残数 = 0 と spinoff 検出済みを確認しない**（キュー処理途中で「ここで終わったことにする」のは禁止）
 - **state.json の `evidence` 配列が空のままフェーズ3 に進む**（各 Issue 完了で metrics 行参照を必ず追加する）
