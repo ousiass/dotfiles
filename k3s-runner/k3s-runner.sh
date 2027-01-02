@@ -14,7 +14,7 @@ K3S_RUNNER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source-path=SCRIPTDIR source=drain.sh
 . "${K3S_RUNNER_DIR}/drain.sh"
 
-# Default group は、対象を限らなければ org の全リポジトリ（作成時は private だけ）のジョブを受ける。
+# Default group は、対象を限らなければ org の全リポジトリ（public は許可の設定しだい）のジョブを受ける。
 # ジョブは privileged の Pod で動くので、明示しない限り使わせない。
 check_runner_group() {
     [ "$(printf '%s' "$RUNNER_GROUP" | tr '[:upper:]' '[:lower:]')" = default ] || return 0
